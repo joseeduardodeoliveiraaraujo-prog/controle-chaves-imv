@@ -1,5 +1,16 @@
 AGENTS.md
+
+# Arquivos de ambiente (apenas .env.example é versionado)
 .env
+.env.*
+!.env.example
 frontend/.env
+frontend/.env.*
+
+# Service accounts / credenciais administrativas
 service-account*.json
 frontend/service-account*.json
+*serviceAccount*.json
+*firebase-adminsdk*.json
+*.pem
+*.p12

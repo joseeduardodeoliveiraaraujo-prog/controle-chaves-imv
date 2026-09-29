@@ -17,6 +17,14 @@ dist-ssr
 .env.*
 !.env.example
 
+# Service accounts / credenciais administrativas (nunca no frontend)
+service-account*.json
+serviceAccount*.json
+*serviceAccount*.json
+*firebase-adminsdk*.json
+*.pem
+*.p12
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

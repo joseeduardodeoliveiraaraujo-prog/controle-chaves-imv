@@ -55,24 +55,69 @@ npm install
 
 ```bash
 cd frontend
-cp .env.example .env
 ```
 
-Edite o arquivo `frontend/.env` e preencha com suas credenciais do Firebase:
-
-```
-VITE_FIREBASE_API_KEY=sua-api-key
-VITE_FIREBASE_AUTH_DOMAIN=seu-projeto.firebaseapp.com
-VITE_FIREBASE_PROJECT_ID=seu-projeto
-VITE_FIREBASE_STORAGE_BUCKET=seu-projeto.firebasestorage.app
-VITE_FIREBASE_MESSAGING_SENDER_ID=000000000000
-VITE_FIREBASE_APP_ID=1:000000000000:web:0000000000000000000000
-```
+Copie o bloco de desenvolvimento de `.env.example` para `.env.development` e o
+bloco de produção para `.env.production`, preenchendo com as credenciais dos
+respectivos projetos Firebase. O `.env` genérico deve ficar sem variáveis do
+Firebase. Detalhes em [Ambientes (DEV × PROD)](#ambientes-dev--prod).
 
 5. Configure as **Firestore Security Rules**:
    - No Firebase Console, vá em **Firestore Database** > aba **Rules**
    - Substitua o conteúdo pelo arquivo `firestore.rules` da raiz do projeto
    - Clique em **Publish**
+
+## Ambientes (DEV × PROD)
+
+O Vite seleciona o arquivo de ambiente automaticamente conforme o comando:
+
+| Comando         | Modo          | Arquivo           | Firebase esperado           |
+| --------------- | ------------- | ----------------- | --------------------------- |
+| `npm run dev`   | `development` | `.env.development`| `controle-chaves-teste`     |
+| `npm run build` | `production`  | `.env.production` | projeto oficial de produção |
+
+- `.env.development` guarda as credenciais do projeto de teste.
+- `.env.production` guarda as credenciais de produção. Na Vercel, as variáveis
+  do painel têm precedência sobre o arquivo.
+- `.env` existe apenas para segredos pessoais; ele fica **sem** variáveis do
+  Firebase, para que o build de produção não herde valores de teste.
+- `.env.example` é o modelo sem credenciais reais e é o único arquivo de
+  ambiente versionado no Git.
+- Precedência do Vite (a última vence): `.env` → `.env.local` → `.env.<modo>` →
+  `.env.<modo>.local`.
+
+Proteções ativas (implementadas em `frontend/config/firebaseEnv.js`):
+
+1. Variáveis obrigatórias ausentes ou vazias interrompem o dev server e o build.
+2. `VITE_FIREBASE_PROJECT_ID` precisa bater com `VITE_FIREBASE_EXPECTED_PROJECT_ID`
+   (em desenvolvimento o valor padrão esperado é `controle-chaves-teste`).
+3. O build de produção falha se `VITE_FIREBASE_PROJECT_ID` for
+   `controle-chaves-teste` ou se `VITE_FIREBASE_EXPECTED_PROJECT_ID` faltar.
+4. O build de produção falha se `VITE_FIREBASE_AUTH_DOMAIN` não pertencer ao
+   projeto informado.
+5. Detecção de vazamento: se uma variável do Firebase estiver definida fora do
+   escopo do modo (ex.: `.env` ou `.env.local` fornecendo valor no build de
+   produção), o build falha listando exatamente quais chaves são o problema.
+
+Variáveis para configurar na Vercel (Production):
+
+```
+VITE_FIREBASE_API_KEY
+VITE_FIREBASE_AUTH_DOMAIN
+VITE_FIREBASE_PROJECT_ID
+VITE_FIREBASE_STORAGE_BUCKET
+VITE_FIREBASE_MESSAGING_SENDER_ID
+VITE_FIREBASE_APP_ID
+VITE_FIREBASE_EXPECTED_PROJECT_ID
+```
+
+### Seed de dados de teste
+
+`npm run seed` e `npm run seed:clean` só executam em projetos Firebase
+autorizados. Por padrão apenas `controle-chaves-teste` é permitido. Para outro
+ambiente de teste, use `--allow-project=<project-id>`. O script nunca escreve em
+um projeto não autorizado e nunca lê `.env.production`. Nenhuma chave é criada
+ou modificada pela seed.
 
 ## Executando
 
@@ -87,6 +132,8 @@ Acesse http://localhost:5173/
 ```
 ├── firestore.rules            # Regras de segurança do Firestore
 └── frontend/
+    ├── config/
+    │   └── firebaseEnv.js     # Validação de ambiente (usada no build e no runtime)
     └── src/
         ├── config/
         │   └── firebase.js        # Configuração do Firebase
