@@ -5,6 +5,7 @@ import {
   getScheduleEntryInfo,
   isClearableEntry,
 } from "../utils/schedule";
+import ClearIcon from "./ClearIcon";
 
 const SHIFT_CODES = { Manhã: "M", Tarde: "T" };
 
@@ -13,23 +14,6 @@ const FREE_INFO = { label: "Livre", className: "available", notes: "", title: "L
 // Dias que já passaram podem ter sido limpos da agenda (getRooms remove datas
 // antigas), então a falta de registro neles não significa "Livre".
 const PAST_INFO = { label: "—", className: "past", notes: "", title: "Data passada" };
-
-function ClearIcon({ size = 12 }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.6"
-      strokeLinecap="round"
-      aria-hidden="true"
-    >
-      <path d="M6 6l12 12M18 6L6 18" />
-    </svg>
-  );
-}
 
 // Grade do mês (segunda a sexta, uma linha por semana, turnos M e T).
 // Sem `onClearSlot` / `onClearWeek` ela é só leitura (painel público).

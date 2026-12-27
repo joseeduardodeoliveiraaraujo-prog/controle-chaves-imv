@@ -41,13 +41,6 @@ export async function getKeys() {
   return keys.sort((a, b) => (a.ordem ?? Infinity) - (b.ordem ?? Infinity));
 }
 
-export async function swapKeyOrder(id1, ordem1, id2, ordem2) {
-  const batch = writeBatch(db);
-  batch.update(doc(db, "keys", id1), { ordem: ordem2 });
-  batch.update(doc(db, "keys", id2), { ordem: ordem1 });
-  await batch.commit();
-}
-
 export async function migrateKeysOrder() {
   const snapshot = await getDocs(keysCollection);
   const keys = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -381,9 +374,15 @@ export async function getRooms() {
       const result = removeExpiredScheduleDates(room.schedule);
       if (!result.changed) return room;
       updated += 1;
-      batch.update(doc(db, "rooms", room.id), {
-        schedule: result.schedule,
-      });
+      // Apaga só as datas vencidas, campo a campo: regravar a agenda inteira
+      // desfaria um turno salvo por outra pessoa entre a leitura e esta escrita.
+      const expired = Object.keys(room.schedule).filter(
+        (day) => !(day in result.schedule)
+      );
+      batch.update(
+        doc(db, "rooms", room.id),
+        ...expired.flatMap((day) => [new FieldPath("schedule", day), deleteField()])
+      );
       return { ...room, schedule: result.schedule };
     });
     if (updated > 0) await batch.commit();

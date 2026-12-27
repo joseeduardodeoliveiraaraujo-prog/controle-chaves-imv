@@ -14,6 +14,7 @@ import {
   isDateAllowedForSchedule,
   businessDaysBetween,
   SCHEDULE_SITUATIONS,
+  WEEKDAY_SHORT_NAMES,
 } from "../utils/schedule";
 import ScheduleCalendar from "./ScheduleCalendar";
 import ConfirmDialog from "./ConfirmDialog";
@@ -51,11 +52,9 @@ const MAX_LISTED_DATES = 5;
 
 const MAX_LISTED_CONFLICTS = 6;
 
-const WEEKDAY_SHORT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-
 function slotDayLabel(key) {
   const date = parseLocalDate(key);
-  return `${WEEKDAY_SHORT[date.getDay()]}, ${fullDate(date).slice(0, 5)}`;
+  return `${WEEKDAY_SHORT_NAMES[date.getDay()]}, ${fullDate(date).slice(0, 5)}`;
 }
 
 function entryLabel(entry) {

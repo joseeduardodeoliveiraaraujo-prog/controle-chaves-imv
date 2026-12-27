@@ -7,9 +7,11 @@ import {
   normalizeSchedule,
   decodeSchedule,
   getMonthView,
+  isClearableEntry,
 } from "../utils/schedule";
 import { updateRoom, updateRoomScheduleEntries } from "../services/firestore";
 import RoomMonthGrid from "./RoomMonthGrid";
+import ClearIcon from "./ClearIcon";
 
 const UNDO_TIMEOUT_MS = 8000;
 
@@ -29,27 +31,6 @@ function applyChanges(schedule, changes) {
 
 function capitalize(text) {
   return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-function isClearable(entry) {
-  return Boolean(entry && entry.situation && entry.situation !== "available");
-}
-
-function ClearIcon({ size = 12 }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.6"
-      strokeLinecap="round"
-      aria-hidden="true"
-    >
-      <path d="M6 6l12 12M18 6L6 18" />
-    </svg>
-  );
 }
 
 export default function RoomScheduleOverview({ room, onScheduleChange }) {
@@ -109,7 +90,7 @@ export default function RoomScheduleOverview({ room, onScheduleChange }) {
     days.forEach((day) => {
       SHIFTS.forEach((shift) => {
         const entry = stored[day.dateKey]?.[shift];
-        if (isClearable(entry)) {
+        if (isClearableEntry(entry)) {
           slots.push({ day: day.dateKey, shift, entry: { ...entry } });
         }
       });
@@ -133,7 +114,7 @@ export default function RoomScheduleOverview({ room, onScheduleChange }) {
 
   function clearOne(day, shift) {
     const entry = stored[day.dateKey]?.[shift];
-    if (!isClearable(entry)) return;
+    if (!isClearableEntry(entry)) return;
     const dayLabel = `${day.dayName.toLowerCase()}, ${day.short}`;
     clearSlots(
       [{ day: day.dateKey, shift, entry: { ...entry } }],
@@ -286,7 +267,7 @@ export default function RoomScheduleOverview({ room, onScheduleChange }) {
                     const info = getScheduleEntryInfo(
                       byDay[day.dateKey]?.[shift]
                     );
-                    const clearable = isClearable(stored[day.dateKey]?.[shift]);
+                    const clearable = isClearableEntry(stored[day.dateKey]?.[shift]);
 
                     return (
                       <td

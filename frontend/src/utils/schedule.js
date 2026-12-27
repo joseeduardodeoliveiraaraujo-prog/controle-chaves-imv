@@ -16,6 +16,9 @@ const DAY_SHORT = {
   "Sexta-feira": "Sex",
 };
 
+// Abreviações na ordem de Date.getDay() (domingo = 0).
+export const WEEKDAY_SHORT_NAMES = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+
 const EMPTY_ENTRY = { situation: "available", notes: "" };
 
 export const SCHEDULE_SITUATIONS = {
@@ -112,7 +115,7 @@ export function getWeekDates(baseDate = new Date()) {
   });
 }
 
-const MONTH_NAMES = [
+export const MONTH_NAMES = [
   "Janeiro",
   "Fevereiro",
   "Março",
@@ -173,12 +176,6 @@ export function getMonthView(monthOffset) {
     next: monthName(index + 1),
     weeks: getMonthWeeks(year, index),
   };
-}
-
-export function hasSchedule(schedule) {
-  if (!schedule) return false;
-  if (Array.isArray(schedule)) return schedule.length > 0;
-  return Object.keys(schedule).length > 0;
 }
 
 function ensureWeekEntries(target, weekDays) {
@@ -305,41 +302,4 @@ export function businessDaysBetween(startDate, endDate) {
     cursor.setDate(cursor.getDate() + 1);
   }
   return days;
-}
-
-function applyShiftsToDateKey(schedule, dayKey, { shifts, situation, notes }) {
-  const next = { ...(schedule || {}) };
-  const current = next[dayKey] || {};
-  next[dayKey] = { ...current };
-  shifts.forEach((shift) => {
-    next[dayKey][shift] = {
-      situation,
-      notes: situation === "available" ? "" : notes || "",
-    };
-  });
-  return next;
-}
-
-export function applyScheduleOnDate(schedule, date, { shifts, situation, notes }) {
-  return applyShiftsToDateKey(schedule, dateKey(date), {
-    shifts,
-    situation,
-    notes,
-  });
-}
-
-export function applyScheduleRange(
-  schedule,
-  { start, end, shifts, situation, notes }
-) {
-  let next = { ...(schedule || {}) };
-  const opts = { shifts, situation, notes };
-  businessDaysBetween(start, end).forEach(({ dateKey: dayKey }) => {
-    next = applyShiftsToDateKey(next, dayKey, opts);
-  });
-  return next;
-}
-
-export function createDefaultSchedule(baseDate = new Date()) {
-  return normalizeSchedule(null, baseDate);
 }

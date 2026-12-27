@@ -97,7 +97,7 @@ controle-de-chaves/
     ├── vercel.json              # somente o rewrite de SPA
     ├── index.html               # lang="pt-BR"
     ├── .env.example             # ÚNICO arquivo de ambiente versionado
-    ├── public/                  # favicon.svg, icons.svg
+    ├── public/                  # favicon.svg
     └── src/
         ├── main.jsx             # raiz React
         ├── App.jsx              # todas as rotas
