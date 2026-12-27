@@ -16,6 +16,7 @@ import {
   applyScheduleOnDate,
 } from "../utils/schedule";
 import ScheduleCalendar from "./ScheduleCalendar";
+import ConfirmDialog from "./ConfirmDialog";
 
 const SITUATION_OPTIONS = [
   { value: "occupied", label: "Ocupado" },
@@ -67,6 +68,7 @@ export default function ScheduleEditor({
   const [appliedMessage, setAppliedMessage] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
 
   const today = new Date();
   const scheduleLimit = getScheduleLimitDate(today);
@@ -255,15 +257,22 @@ export default function ScheduleEditor({
     }
   }
 
-  async function handleResetSchedule() {
-    if (
-      !window.confirm(
-        "Todos os agendamentos desta sala serão apagados permanentemente. Esta ação não pode ser desfeita. Deseja continuar?"
-      )
-    ) {
-      return;
-    }
+  // Períodos (data + turno) marcados como ocupado ou manutenção.
+  const bookedPeriods = useMemo(
+    () =>
+      Object.values(schedule).reduce(
+        (total, shifts) =>
+          total +
+          Object.values(shifts || {}).filter(
+            (entry) => entry && entry.situation && entry.situation !== "available"
+          ).length,
+        0
+      ),
+    [schedule]
+  );
 
+  async function confirmResetSchedule() {
+    setShowResetConfirm(false);
     setSaving(true);
     setError("");
     setAppliedMessage("");
@@ -463,7 +472,7 @@ export default function ScheduleEditor({
           <button
             type="button"
             className="btn-reset-schedule"
-            onClick={handleResetSchedule}
+            onClick={() => setShowResetConfirm(true)}
             disabled={saving}
           >
             Resetar agendamentos
@@ -483,6 +492,28 @@ export default function ScheduleEditor({
           </div>
         </div>
       </form>
+
+      {showResetConfirm && (
+        <ConfirmDialog
+          tone="warning"
+          tag="Ação irreversível"
+          title={
+            bookedPeriods > 0
+              ? `Apagar ${bookedPeriods === 1 ? "o agendamento" : `os ${bookedPeriods} agendamentos`} de ${room.name}?`
+              : `Apagar todos os agendamentos de ${room.name}?`
+          }
+          confirmLabel="Apagar agendamentos"
+          busyLabel="Apagando..."
+          requireText={room.name}
+          onConfirm={confirmResetSchedule}
+          onCancel={() => setShowResetConfirm(false)}
+        >
+          <p>
+            A sala fica livre em todas as datas e os agendamentos não podem ser
+            recuperados.
+          </p>
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

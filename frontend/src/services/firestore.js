@@ -284,7 +284,7 @@ export async function returnKey(movementId, keyId) {
     const movementDoc = await transaction.get(movementRef);
 
     if (!movementDoc.exists() || movementDoc.data().status !== "active") {
-      throw new Error("Esta movimentação já foi encerrada.");
+      throw new Error("A devolução desta chave já foi feita por outro usuário.");
     }
 
     const keyRef = doc(db, "keys", keyId);

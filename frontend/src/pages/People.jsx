@@ -7,6 +7,7 @@ import {
   deletePerson,
 } from "../services/firestore";
 import { formatPhone } from "../utils/format";
+import ConfirmDialog from "../components/ConfirmDialog";
 
 const emptyForm = { name: "", phone: "", email: "", sector: "" };
 
@@ -20,6 +21,7 @@ export default function People() {
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
   const [searchTerm, setSearchTerm] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState(null);
 
   useEffect(() => {
     loadPeople();
@@ -130,13 +132,19 @@ export default function People() {
     setFieldErrors({});
   }
 
-  async function handleDelete(id) {
-    if (!confirm("Tem certeza que deseja excluir esta pessoa?")) return;
+  function handleDelete(id) {
+    const person = people.find((p) => p.id === id);
+    if (person) setDeleteTarget(person);
+  }
 
+  async function confirmDelete() {
+    const person = deleteTarget;
     try {
-      await deletePerson(id);
+      await deletePerson(person.id);
+      setDeleteTarget(null);
       await loadPeople();
     } catch (err) {
+      setDeleteTarget(null);
       setError(err.message || "Erro ao excluir pessoa.");
     }
   }
@@ -296,6 +304,24 @@ export default function People() {
           </section>
         </div>
       </main>
+
+      {deleteTarget && (
+        <ConfirmDialog
+          tone="danger"
+          tag="Exclusão"
+          title={`Excluir ${deleteTarget.name}?`}
+          confirmLabel="Excluir pessoa"
+          busyLabel="Excluindo..."
+          onConfirm={confirmDelete}
+          onCancel={() => setDeleteTarget(null)}
+        >
+          <p>
+            Essa pessoa sai da lista de responsáveis
+            {deleteTarget.sector && ` (${deleteTarget.sector})`}. O histórico de
+            retiradas dela continua salvo.
+          </p>
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

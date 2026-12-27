@@ -22,6 +22,7 @@ import {
   saveRoomsOrder,
 } from "../services/firestore";
 import { hasScheduledDates } from "../utils/schedule";
+import ConfirmDialog from "../components/ConfirmDialog";
 
 const emptyForm = { name: "", location: "", description: "" };
 
@@ -88,6 +89,7 @@ export default function RoomsAdmin() {
   const [isOrganizing, setIsOrganizing] = useState(false);
   const [originalRoomsSnapshot, setOriginalRoomsSnapshot] = useState([]);
   const [searchTerm, setSearchTerm] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState(null);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -190,21 +192,28 @@ export default function RoomsAdmin() {
     setFieldErrors({});
   }
 
-  async function handleDelete(id) {
+  function handleDelete(id) {
     const room = rooms.find((r) => r.id === id);
-    if (room && hasScheduledDates(room.schedule)) {
+    if (!room) return;
+
+    if (hasScheduledDates(room.schedule)) {
       setError(
         "Não é possível excluir esta sala enquanto houver agendamentos. Use 'Resetar agendamentos' primeiro."
       );
       return;
     }
 
-    if (!confirm("Tem certeza que deseja excluir esta sala?")) return;
+    setDeleteTarget(room);
+  }
 
+  async function confirmDelete() {
+    const room = deleteTarget;
     try {
-      await deleteRoom(id);
+      await deleteRoom(room.id);
+      setDeleteTarget(null);
       await loadRooms();
     } catch (err) {
+      setDeleteTarget(null);
       setError(err.message || "Erro ao excluir sala.");
     }
   }
@@ -425,6 +434,23 @@ export default function RoomsAdmin() {
           </section>
         </div>
       </main>
+
+      {deleteTarget && (
+        <ConfirmDialog
+          tone="danger"
+          tag="Exclusão"
+          title={`Excluir a sala ${deleteTarget.name}?`}
+          confirmLabel="Excluir sala"
+          busyLabel="Excluindo..."
+          onConfirm={confirmDelete}
+          onCancel={() => setDeleteTarget(null)}
+        >
+          <p>
+            Ela deixa de aparecer no painel público de salas.{" "}
+            <strong className="confirm-irreversible">Não dá para desfazer.</strong>
+          </p>
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

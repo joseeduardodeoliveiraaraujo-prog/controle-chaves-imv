@@ -1313,6 +1313,195 @@
 }
 
 /* ========================================
+   CONFIRM DIALOG (confirmações e avisos de erro)
+   ======================================== */
+
+.confirm-dialog {
+  background: white;
+  border-radius: 12px;
+  width: 100%;
+  max-width: 400px;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 20px 60px rgba(15, 23, 42, 0.18);
+  animation: slideUp 0.2s ease;
+}
+
+.confirm-tag {
+  align-self: flex-start;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+
+.confirm-tag-danger {
+  background-color: #fef2f2;
+  color: #b91c1c;
+}
+
+.confirm-tag-success {
+  background-color: #ecfdf5;
+  color: #047857;
+}
+
+.confirm-tag-warning {
+  background-color: #fffbeb;
+  color: #b45309;
+}
+
+.confirm-icon-error {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #fef2f2;
+  color: #b91c1c;
+}
+
+.confirm-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  color: #0f172a;
+  overflow-wrap: anywhere;
+}
+
+.confirm-text {
+  margin: 0;
+  font-size: 14px;
+  color: #475569;
+  overflow-wrap: anywhere;
+}
+
+.confirm-text p {
+  margin: 0;
+}
+
+.confirm-text p + p {
+  margin-top: 4px;
+}
+
+.confirm-text strong {
+  color: #0f172a;
+}
+
+.confirm-text .confirm-irreversible {
+  color: #b91c1c;
+}
+
+.confirm-detail {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  background-color: #fef2f2;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #991b1b;
+  overflow-wrap: anywhere;
+}
+
+.confirm-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: #334155;
+}
+
+.confirm-input {
+  padding: 10px 12px;
+  min-height: 44px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 14px;
+  color: #0f172a;
+}
+
+.confirm-input:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+.confirm-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.confirm-btn {
+  width: 100%;
+  min-height: 44px;
+  padding: 12px 18px;
+  border: none;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.confirm-btn:disabled {
+  cursor: not-allowed;
+}
+
+.confirm-btn-danger {
+  background-color: #dc2626;
+  color: white;
+}
+
+.confirm-btn-danger:hover:not(:disabled) {
+  background-color: #b91c1c;
+}
+
+.confirm-btn-danger:disabled {
+  background-color: #fecaca;
+  color: #7f1d1d;
+}
+
+.confirm-btn-success {
+  background-color: #047857;
+  color: white;
+}
+
+.confirm-btn-success:hover:not(:disabled) {
+  background-color: #065f46;
+}
+
+.confirm-btn-primary {
+  background-color: #2563eb;
+  color: white;
+}
+
+.confirm-btn-primary:hover:not(:disabled) {
+  background-color: #1d4ed8;
+}
+
+.confirm-btn-success:disabled,
+.confirm-btn-primary:disabled {
+  opacity: 0.6;
+}
+
+.confirm-btn-cancel {
+  background-color: #f1f5f9;
+  color: #475569;
+  font-weight: 500;
+}
+
+.confirm-btn-cancel:hover:not(:disabled) {
+  background-color: #e2e8f0;
+}
+
+/* ========================================
    SEARCHABLE SELECT
    ======================================== */
 
