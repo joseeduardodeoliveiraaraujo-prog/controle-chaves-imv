@@ -1,6 +1,8 @@
 import { useState, useEffect, useMemo } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import Header from "../components/Header";
+import Modal from "../components/Modal";
+import RoomMonthGrid from "../components/RoomMonthGrid";
 import { getRooms } from "../services/firestore";
 import {
   SHIFTS,
@@ -8,6 +10,7 @@ import {
   getWeekMonday,
   getScheduleEntryInfo,
   normalizeSchedule,
+  getMonthView,
 } from "../utils/schedule";
 
 export default function Rooms() {
@@ -16,6 +19,8 @@ export default function Rooms() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [weekOffset, setWeekOffset] = useState(0);
+  const [monthRoomId, setMonthRoomId] = useState(null);
+  const [monthOffset, setMonthOffset] = useState(0);
 
   useEffect(() => {
     loadRooms();
@@ -37,6 +42,14 @@ export default function Rooms() {
       })),
     [rooms, weekStart],
   );
+
+  const month = useMemo(() => getMonthView(monthOffset), [monthOffset]);
+  const monthRoom = rooms.find((room) => room.id === monthRoomId) || null;
+
+  function openMonth(roomId) {
+    setMonthOffset(0);
+    setMonthRoomId(roomId);
+  }
 
   async function loadRooms() {
     try {
@@ -119,9 +132,14 @@ export default function Rooms() {
                         className="rooms-room-col"
                         scope="col"
                       >
-                        <span className="rooms-room-name" title={room.name}>
+                        <button
+                          type="button"
+                          className="rooms-room-name rooms-room-open"
+                          title={`Ver o mês inteiro de ${room.name}`}
+                          onClick={() => openMonth(room.id)}
+                        >
                           {room.name}
-                        </span>
+                        </button>
                         {room.location && (
                           <span
                             className="rooms-room-location"
@@ -185,6 +203,45 @@ export default function Rooms() {
               </table>
             </div>
           </>
+        )}
+
+        {monthRoom && (
+          <Modal
+            title={monthRoom.name}
+            size="wide"
+            onClose={() => setMonthRoomId(null)}
+          >
+            {monthRoom.location && (
+              <p className="rooms-month-location">{monthRoom.location}</p>
+            )}
+            <div className="rooms-month-nav">
+              <span className="rooms-weekbar-label">{month.label}</span>
+              <div className="rooms-weekbar-controls">
+                <button
+                  type="button"
+                  className="rooms-week-btn"
+                  onClick={() => setMonthOffset((o) => o - 1)}
+                >
+                  ‹ {month.prev}
+                </button>
+                <button
+                  type="button"
+                  className="rooms-week-btn rooms-week-btn-current"
+                  onClick={() => setMonthOffset(0)}
+                >
+                  Mês atual
+                </button>
+                <button
+                  type="button"
+                  className="rooms-week-btn"
+                  onClick={() => setMonthOffset((o) => o + 1)}
+                >
+                  {month.next} ›
+                </button>
+              </div>
+            </div>
+            <RoomMonthGrid weeks={month.weeks} schedule={monthRoom.schedule} />
+          </Modal>
         )}
       </main>
     </div>

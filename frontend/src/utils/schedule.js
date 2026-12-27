@@ -157,6 +157,24 @@ export function getMonthWeeks(year, monthIndex) {
   return weeks;
 }
 
+export function isClearableEntry(entry) {
+  return Boolean(entry && entry.situation && entry.situation !== "available");
+}
+
+// Mês exibido a partir de um deslocamento em relação ao mês atual.
+export function getMonthView(monthOffset) {
+  const today = new Date();
+  const base = new Date(today.getFullYear(), today.getMonth() + monthOffset, 1);
+  const year = base.getFullYear();
+  const index = base.getMonth();
+  return {
+    label: `${monthName(index)} ${year}`,
+    prev: monthName(index - 1),
+    next: monthName(index + 1),
+    weeks: getMonthWeeks(year, index),
+  };
+}
+
 export function hasSchedule(schedule) {
   if (!schedule) return false;
   if (Array.isArray(schedule)) return schedule.length > 0;

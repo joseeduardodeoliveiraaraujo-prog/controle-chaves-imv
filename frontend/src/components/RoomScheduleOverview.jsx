@@ -3,19 +3,15 @@ import {
   SHIFTS,
   getWeekDates,
   getWeekMonday,
-  getMonthWeeks,
   getScheduleEntryInfo,
-  monthName,
   normalizeSchedule,
   decodeSchedule,
+  getMonthView,
 } from "../utils/schedule";
 import { updateRoom, updateRoomScheduleEntries } from "../services/firestore";
+import RoomMonthGrid from "./RoomMonthGrid";
 
 const UNDO_TIMEOUT_MS = 8000;
-
-const SHIFT_CODES = { Manhã: "M", Tarde: "T" };
-
-const FREE_INFO = { label: "Livre", className: "available", notes: "", title: "Livre" };
 
 function applyChanges(schedule, changes) {
   const next = decodeSchedule(schedule);
@@ -80,18 +76,7 @@ export default function RoomScheduleOverview({ room, onScheduleChange }) {
 
   const stored = useMemo(() => decodeSchedule(schedule), [schedule]);
 
-  const month = useMemo(() => {
-    const today = new Date();
-    const base = new Date(today.getFullYear(), today.getMonth() + monthOffset, 1);
-    const year = base.getFullYear();
-    const index = base.getMonth();
-    return {
-      label: `${monthName(index)} ${year}`,
-      prev: monthName(index - 1),
-      next: monthName(index + 1),
-      weeks: getMonthWeeks(year, index),
-    };
-  }, [monthOffset]);
+  const month = useMemo(() => getMonthView(monthOffset), [monthOffset]);
 
   useEffect(() => {
     if (!lastCleared) return undefined;
@@ -342,101 +327,14 @@ export default function RoomScheduleOverview({ room, onScheduleChange }) {
           </table>
         </div>
       ) : (
-        <div className="rooms-month">
-          <p className="rooms-overview-caption">
-            Programação de {room.name}. Use o × de um turno para liberá-lo, ou o
-            × no fim da linha para liberar a semana inteira.
-          </p>
-          <div className="rooms-month-row rooms-month-head" aria-hidden="true">
-            <span>Seg</span>
-            <span>Ter</span>
-            <span>Qua</span>
-            <span>Qui</span>
-            <span>Sex</span>
-            <span />
-          </div>
-          {month.weeks.map((days) => {
-            const weekHasBookings = slotsToClear(days).length > 0;
-            const range = `${days[0].short} a ${days[4].short}`;
-            return (
-              <div key={days[0].dateKey} className="rooms-month-row">
-                {days.map((day) => (
-                  <div
-                    key={day.dateKey}
-                    className={`rooms-month-day${day.inMonth ? "" : " is-other-month"}`}
-                  >
-                    <span className="rooms-month-date">{day.short}</span>
-                    {SHIFTS.map((shift) => {
-                      const entry = stored[day.dateKey]?.[shift];
-                      const info = entry ? getScheduleEntryInfo(entry) : FREE_INFO;
-                      const clearable = isClearable(entry);
-                      return (
-                        <div
-                          key={shift}
-                          className={`rooms-month-slot ${info.className}${
-                            clearable ? " rooms-month-slot-clearable" : ""
-                          }`}
-                          title={`${shift}: ${info.title}`}
-                        >
-                          <span className="rooms-month-shift">
-                            {SHIFT_CODES[shift] || shift}
-                          </span>
-                          <span className="rooms-month-label">
-                            {info.label}
-                            {info.notes && ` · ${info.notes}`}
-                          </span>
-                          {clearable && (
-                            <button
-                              type="button"
-                              className="rooms-cell-clear rooms-month-clear"
-                              aria-label={`Liberar ${day.dayName.toLowerCase()}, ${day.short}, ${shift}`}
-                              title="Liberar este turno"
-                              disabled={busy}
-                              onClick={() => clearOne(day, shift)}
-                            >
-                              <ClearIcon size={9} />
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                ))}
-                <button
-                  type="button"
-                  className="rooms-month-week-clear"
-                  aria-label={`Liberar a semana de ${range}`}
-                  title={
-                    weekHasBookings
-                      ? `Liberar a semana de ${range}`
-                      : "Nenhum agendamento nesta semana"
-                  }
-                  disabled={busy || !weekHasBookings}
-                  onClick={() => clearWeek(days)}
-                >
-                  <ClearIcon />
-                </button>
-              </div>
-            );
-          })}
-          <div className="rooms-month-legend">
-            <span>
-              <strong>M</strong> Manhã · <strong>T</strong> Tarde
-            </span>
-            <span className="rooms-legend-item">
-              <span className="rooms-legend-swatch available" />
-              Livre
-            </span>
-            <span className="rooms-legend-item">
-              <span className="rooms-legend-swatch occupied" />
-              Ocupado
-            </span>
-            <span className="rooms-legend-item">
-              <span className="rooms-legend-swatch maintenance" />
-              Manutenção
-            </span>
-          </div>
-        </div>
+        <RoomMonthGrid
+          weeks={month.weeks}
+          schedule={schedule}
+          caption={`Programação de ${room.name}. Use o × de um turno para liberá-lo, ou o × no fim da linha para liberar a semana inteira.`}
+          busy={busy}
+          onClearSlot={clearOne}
+          onClearWeek={clearWeek}
+        />
       )}
 
       {lastCleared && (
