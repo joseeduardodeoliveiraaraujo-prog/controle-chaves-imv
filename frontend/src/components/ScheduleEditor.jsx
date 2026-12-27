@@ -1,6 +1,7 @@
 import { useState, useMemo } from "react";
 import {
   updateRoom,
+  updateRoomScheduleEntries,
   resetRoomSchedule,
 } from "../services/firestore";
 import {
@@ -12,8 +13,7 @@ import {
   getScheduleLimitDate,
   isDateAllowedForSchedule,
   businessDaysBetween,
-  applyScheduleRange,
-  applyScheduleOnDate,
+  SCHEDULE_SITUATIONS,
 } from "../utils/schedule";
 import ScheduleCalendar from "./ScheduleCalendar";
 import ConfirmDialog from "./ConfirmDialog";
@@ -49,6 +49,20 @@ const NOTES_LIMIT = 50;
 
 const MAX_LISTED_DATES = 5;
 
+const MAX_LISTED_CONFLICTS = 6;
+
+const WEEKDAY_SHORT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+
+function slotDayLabel(key) {
+  const date = parseLocalDate(key);
+  return `${WEEKDAY_SHORT[date.getDay()]}, ${fullDate(date).slice(0, 5)}`;
+}
+
+function entryLabel(entry) {
+  const label = SCHEDULE_SITUATIONS[entry.situation]?.label || entry.situation;
+  return entry.notes ? `${label} · ${entry.notes}` : label;
+}
+
 function formatDayList(days) {
   const list = days.map((d) => d.short);
   if (list.length === 1) return list[0];
@@ -71,6 +85,7 @@ export default function ScheduleEditor({
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [overwrite, setOverwrite] = useState(null);
 
   const today = new Date();
   const scheduleLimit = getScheduleLimitDate(today);
@@ -213,49 +228,123 @@ export default function ScheduleEditor({
     setFieldErrors({});
 
     const period = PERIOD_OPTIONS.find((p) => p.value === form.period);
-    const payload = {
-      shifts: period.shifts,
-      situation: form.situation,
-      notes: form.notes.trim(),
+    const situation = form.situation;
+    const entry = {
+      situation,
+      notes: situation === "available" ? "" : form.notes.trim(),
     };
 
-    const isCalendarMode = form.mode === "calendar";
-    const next = isCalendarMode
-      ? selectedDates.reduce(
-          (acc, key) => applyScheduleOnDate(acc, parseLocalDate(key), payload),
-          schedule
-        )
-      : applyScheduleRange(schedule, {
-          start: startDate,
-          end: endDate,
-          ...payload,
-        });
+    const days =
+      form.mode === "calendar"
+        ? selectedDates
+        : businessDaysBetween(startDate, endDate).map((d) => d.dateKey);
+
+    const targets = days.flatMap((day) =>
+      period.shifts.map((shift) => ({ day, shift }))
+    );
+
+    // Turnos já agendados (ocupado/manutenção) que mudariam com este "Aplicar".
+    const conflicts = targets
+      .map((slot) => ({ ...slot, current: schedule[slot.day]?.[slot.shift] }))
+      .filter(
+        ({ current }) =>
+          current &&
+          current.situation &&
+          current.situation !== "available" &&
+          !(
+            current.situation === entry.situation &&
+            (current.notes || "") === entry.notes
+          )
+      );
+
+    const request = { targets, conflicts, entry, dayCount: days.length };
+
+    if (conflicts.length > 0) {
+      setOverwrite(request);
+      return;
+    }
+
+    await saveSlots(request, targets);
+  }
+
+  // Agendas antigas em formato de lista não têm caminho por data/turno:
+  // nesse caso a agenda inteira é regravada no formato atual.
+  async function saveSlots(request, slots) {
+    const { entry, conflicts, dayCount } = request;
+    const next = slots.reduce((acc, { day, shift }) => {
+      acc[day] = { ...(acc[day] || {}), [shift]: { ...entry } };
+      return acc;
+    }, { ...schedule });
 
     setSaving(true);
     try {
-      await updateRoom(room.id, { schedule: next });
+      if (Array.isArray(room.schedule)) {
+        await updateRoom(room.id, { schedule: next });
+      } else {
+        await updateRoomScheduleEntries(
+          room.id,
+          slots.map(({ day, shift }) => ({ day, shift, entry: { ...entry } }))
+        );
+      }
       if (onScheduleSaved) onScheduleSaved(room.id, next);
 
-      if (isCalendarMode) {
+      const skipped = request.targets.length - slots.length;
+      if (form.mode === "calendar") {
         setForm((prev) => ({ ...prev, dates: [] }));
+      }
+      if (skipped > 0) {
         setAppliedMessage(
-          selectedDates.length === 1
-            ? "Agendamento aplicado a 1 data."
-            : `Agendamento aplicado a ${selectedDates.length} datas.`
+          `Agendamento aplicado a ${slots.length} ${
+            slots.length === 1 ? "turno livre" : "turnos livres"
+          }. ${skipped} ${
+            skipped === 1 ? "turno já agendado foi mantido" : "turnos já agendados foram mantidos"
+          }.`
         );
       } else {
-        const days = businessDaysBetween(startDate, endDate);
-        setAppliedMessage(
-          days.length === 1
-            ? "Agendamento aplicado a 1 dia útil."
-            : `Agendamento aplicado a ${days.length} dias úteis.`
-        );
+        const unit =
+          form.mode === "calendar"
+            ? dayCount === 1
+              ? "1 data"
+              : `${dayCount} datas`
+            : dayCount === 1
+              ? "1 dia útil"
+              : `${dayCount} dias úteis`;
+        const replaced =
+          conflicts.length > 0
+            ? ` ${conflicts.length} ${
+                conflicts.length === 1
+                  ? "agendamento anterior foi substituído"
+                  : "agendamentos anteriores foram substituídos"
+              }.`
+            : "";
+        setAppliedMessage(`Agendamento aplicado a ${unit}.${replaced}`);
       }
     } catch (err) {
       setError(err.message || "Erro ao salvar o agendamento.");
     } finally {
       setSaving(false);
     }
+  }
+
+  async function confirmOverwrite() {
+    const request = overwrite;
+    setOverwrite(null);
+    await saveSlots(request, request.targets);
+  }
+
+  async function applyOnlyFree() {
+    const request = overwrite;
+    setOverwrite(null);
+    const busy = new Set(
+      request.conflicts.map(({ day, shift }) => `${day}|${shift}`)
+    );
+    // Turnos já agendados com o mesmo conteúdo também ficam de fora.
+    const free = request.targets.filter(({ day, shift }) => {
+      if (busy.has(`${day}|${shift}`)) return false;
+      const current = schedule[day]?.[shift];
+      return !(current && current.situation && current.situation !== "available");
+    });
+    await saveSlots(request, free);
   }
 
   // Períodos (data + turno) marcados como ocupado ou manutenção.
@@ -492,6 +581,52 @@ export default function ScheduleEditor({
           </div>
         </div>
       </form>
+
+      {overwrite && (
+        <ConfirmDialog
+          tone="warning"
+          tag="Sobrescrever agendamento"
+          title={
+            overwrite.conflicts.length === 1
+              ? "Substituir 1 agendamento existente?"
+              : `Substituir ${overwrite.conflicts.length} agendamentos existentes?`
+          }
+          confirmLabel="Substituir e aplicar"
+          busyLabel="Aplicando..."
+          secondaryLabel={
+            overwrite.targets.length > overwrite.conflicts.length
+              ? "Agendar só nos horários livres"
+              : undefined
+          }
+          onSecondary={applyOnlyFree}
+          onConfirm={confirmOverwrite}
+          onCancel={() => setOverwrite(null)}
+        >
+          <p>
+            {overwrite.conflicts.length === 1
+              ? "Este turno já está agendado e será trocado por "
+              : "Estes turnos já estão agendados e serão trocados por "}
+            <strong>{entryLabel(overwrite.entry)}</strong>:
+          </p>
+          <ul className="confirm-conflicts">
+            {overwrite.conflicts.slice(0, MAX_LISTED_CONFLICTS).map((c) => (
+              <li key={`${c.day}|${c.shift}`}>
+                {slotDayLabel(c.day)} · {c.shift}:{" "}
+                <strong>{entryLabel(c.current)}</strong>
+              </li>
+            ))}
+          </ul>
+          {overwrite.conflicts.length > MAX_LISTED_CONFLICTS && (
+            <p>
+              E mais {overwrite.conflicts.length - MAX_LISTED_CONFLICTS}{" "}
+              {overwrite.conflicts.length - MAX_LISTED_CONFLICTS === 1
+                ? "turno"
+                : "turnos"}
+              .
+            </p>
+          )}
+        </ConfirmDialog>
+      )}
 
       {showResetConfirm && (
         <ConfirmDialog

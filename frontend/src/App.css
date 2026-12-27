@@ -1495,6 +1495,53 @@
   opacity: 0.6;
 }
 
+.confirm-btn-warning {
+  background-color: #b45309;
+  color: white;
+}
+
+.confirm-btn-warning:hover:not(:disabled) {
+  background-color: #92400e;
+}
+
+.confirm-btn-warning:disabled {
+  opacity: 0.6;
+}
+
+.confirm-btn-secondary {
+  background-color: white;
+  border: 1px solid #cbd5e1;
+  color: #1e293b;
+}
+
+.confirm-btn-secondary:hover:not(:disabled) {
+  background-color: #f8fafc;
+  border-color: #94a3b8;
+}
+
+.confirm-conflicts {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.confirm-conflicts li {
+  padding: 6px 10px;
+  border-radius: 6px;
+  background-color: #fffbeb;
+  color: #78350f;
+  font-size: 13px;
+}
+
+.confirm-conflicts li strong {
+  color: #78350f;
+}
+
 .confirm-btn-cancel {
   background-color: #f1f5f9;
   color: #475569;

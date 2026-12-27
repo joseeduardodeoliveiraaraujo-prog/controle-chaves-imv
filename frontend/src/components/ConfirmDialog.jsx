@@ -3,7 +3,8 @@ import { useEffect, useId, useRef, useState } from "react";
 // Modal de confirmação (proposta B): etiqueta do tipo de ação, título com o
 // nome do item, uma frase com a consequência e botões em largura total.
 // Com `requireText`, o botão de confirmar só é liberado depois que o usuário
-// digitar exatamente esse texto.
+// digitar exatamente esse texto. `secondaryLabel` + `onSecondary` adicionam
+// uma terceira opção entre confirmar e cancelar.
 export default function ConfirmDialog({
   tone = "danger",
   tag,
@@ -13,6 +14,8 @@ export default function ConfirmDialog({
   cancelLabel = "Cancelar",
   busyLabel = "Aguarde...",
   requireText,
+  secondaryLabel,
+  onSecondary,
   onConfirm,
   onCancel,
 }) {
@@ -32,14 +35,19 @@ export default function ConfirmDialog({
 
   useDialogEscape(onCancel, busy);
 
-  async function handleConfirm() {
-    if (locked || busy) return;
+  async function run(action) {
+    if (busy) return;
     setBusy(true);
     try {
-      await onConfirm();
+      await action();
     } finally {
       setBusy(false);
     }
+  }
+
+  function handleConfirm() {
+    if (locked) return;
+    run(onConfirm);
   }
 
   return (
@@ -91,6 +99,16 @@ export default function ConfirmDialog({
           >
             {busy ? busyLabel : confirmLabel}
           </button>
+          {secondaryLabel && onSecondary && (
+            <button
+              type="button"
+              className="confirm-btn confirm-btn-secondary"
+              onClick={() => run(onSecondary)}
+              disabled={busy}
+            >
+              {secondaryLabel}
+            </button>
+          )}
           <button
             ref={cancelRef}
             type="button"
