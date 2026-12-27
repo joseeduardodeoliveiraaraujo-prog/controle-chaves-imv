@@ -96,7 +96,8 @@ controle-de-chaves/
 ├── README.md                    # este arquivo
 ├── AGENTS.md                    # referência para agentes (não versionado pelo Git)
 └── frontend/                    # todo o código da aplicação
-    ├── firestore.rules          # cópia local de referência das regras
+    ├── firestore.rules.example  # modelo versionado das regras, SEM os UIDs reais
+    ├── firestore.rules          # cópia local COM os UIDs (fora do Git, como o .env)
     ├── config/firebaseEnv.js    # contrato das variáveis de ambiente e guardas DEV/PROD
     ├── scripts/seed.js          # seed de dados de teste (firebase-admin)
     ├── vite.config.js           # executa a validação de ambiente no dev/build
@@ -272,11 +273,11 @@ faltarem variáveis. Isso é esperado; não é um defeito.
 
 **Não existe modelo de autorização.** Os fatos atuais, verificados no código:
 
-- Não há papéis (roles), nem *custom claims*, nem cadastro de usuários autorizados.
-- Nenhuma tela ou serviço consulta a coleção `users` — a regra existe em `firestore.rules`, mas o app
-  não a utiliza e **não é fonte de permissão**.
-- Quem tem uma conta válida no projeto Firebase do app tem acesso de leitura e escrita em todas as
-  coleções, conforme as regras da seção 11.
+- Não há papéis (roles) nem *custom claims*. O único controle é uma **lista de UIDs autorizados**
+  nas regras do Firestore (seção 11): só essas contas leem e gravam os dados.
+- Hoje há **uma única conta**, institucional, compartilhada por todos os computadores. O sistema não
+  sabe qual pessoa fez cada ação.
+- A coleção `users` não é usada pelo app e fica fechada pelas regras.
 - Os módulos *Chaves* e *Salas* **não** são separados por permissão: a distinção é apenas de rota.
 
 Por isso, a segurança do sistema depende das *Firestore Security Rules* — nunca da interface.
@@ -354,30 +355,60 @@ movimentações antigas **já devolvidas**, mantendo o total em torno de 5000 do
 
 ## 11. Regras de segurança do Firestore
 
-O arquivo **`frontend/firestore.rules`** (dentro de `frontend/`, não na raiz do repositório)
-guarda uma **cópia de referência** das regras. O conteúdo atual, resumido:
+As regras seguem o mesmo esquema dos arquivos `.env`: **um modelo vai para o Git, a cópia real fica
+só no seu computador.**
 
-| Coleção | Regra atual |
-|---|---|
-| `users/{userId}` | O próprio usuário lê e escreve o próprio documento (a coleção não é usada pelo app) |
-| `keys/{keyId}` | Qualquer usuário autenticado lê, cria, altera e exclui |
-| `people/{personId}` | Qualquer usuário autenticado lê, cria, altera e exclui |
-| `movements/{movementId}` | Qualquer usuário autenticado lê, cria, altera e exclui |
-| `rooms/{roomId}` | Leitura pública (`allow read: if true`); escrita por usuário autenticado |
+| Arquivo | Versionado? | Conteúdo |
+|---|---|---|
+| `frontend/firestore.rules.example` | **Sim** | As regras completas, com marcadores (`UID_DA_CONTA_DE_PRODUCAO`, `UID_DA_CONTA_DE_TESTE_1`…) no lugar dos UIDs |
+| `frontend/firestore.rules` | **Não** (`.gitignore`) | A mesma regra, com os UIDs reais. É o que se cola no Console |
 
-Ou seja: hoje **o único critério é estar autenticado** (`request.auth != null`). Coleções não
-listadas são negadas implicitamente.
+**Por que separar:** o UID não é senha (sem o e-mail e a senha da conta ninguém entra), mas não
+precisa ficar público no GitHub. O que protege o sistema de fato é a senha da conta institucional.
+
+### Preparar a cópia local (uma vez por computador)
+
+1. Copie `frontend/firestore.rules.example` para `frontend/firestore.rules`.
+2. No Firebase Console de **cada** projeto, abra Authentication → Users e copie a coluna
+   **User UID** das contas que operam o sistema.
+3. Troque os marcadores da função `isOperator()` por esses UIDs. A mesma lista serve para teste e
+   produção, porque cada UID só existe no seu próprio projeto.
+
+> ⚠️ **Nunca publique com os marcadores.** A lista ficaria sem nenhuma conta válida e ninguém
+> conseguiria usar o sistema.
+
+Ao **mudar uma regra**, mude os dois arquivos: o modelo (que vai para o Git) e a cópia local.
+Para **dar acesso a uma conta nova**, acrescente o UID dela só na cópia local e publique.
+
+### O que as regras impõem
+
+| Coleção | Leitura | Escrita |
+|---|---|---|
+| `keys` | Contas autorizadas | Só os campos do cadastro, a ordem e o status. **Não exclui chave emprestada** |
+| `people` | Contas autorizadas | Só os campos do cadastro, com tamanho máximo |
+| `movements` | Contas autorizadas | Retirada só junto com a chave passando de disponível para emprestada; devolução só de retirada ativa; exclusão só de movimentação devolvida (a limpeza automática) |
+| `rooms` | **Pública** (painel `/salas`) | Contas autorizadas, só os campos da sala e da agenda |
+| qualquer outra (inclusive `users`) | Negada | Negada |
+
+As datas de criação, retirada e devolução precisam ser a hora do servidor. Os tamanhos máximos são
+folgados em relação aos formulários: a regra barra abuso, quem mostra os erros é o app.
 
 > ⚠️ **As regras deste arquivo podem estar desatualizadas em relação ao Firebase Console.**
 > Elas são publicadas manualmente, não há `firebase.json`, `.firebaserc` nem `firebase-tools` no
 > projeto, e não existe pipeline de deploy das regras. **Antes de afirmar qualquer comportamento
 > em produção, confira a versão publicada no Console** (Firestore Database → Rules).
 
-Como publicar: Firebase Console → Firestore Database → aba **Rules** → substitua o conteúdo por
-`frontend/firestore.rules` → **Publish**.
+### Como publicar
 
-O mesmo alerta vale para as regras de negócio: "não excluir chave emprestada", "não excluir pessoa
-com chave emprestada" e "não excluir sala com agendamento" **só existem no navegador**.
+1. Publique **primeiro no projeto de teste**: Firebase Console → Firestore Database → aba
+   **Rules** → substitua o conteúdo pelo de `frontend/firestore.rules` → **Publish**.
+2. Teste no `npm run dev`: retirada e devolução, cadastro/edição/exclusão/reordenação de chaves,
+   pessoas e salas, agendamento e liberação de turnos, e o `/salas` sem login.
+3. Só então publique a mesma regra em produção. O Console guarda o histórico de versões das
+   regras, o que permite voltar à anterior se algo der errado.
+
+"Não excluir pessoa com chave emprestada" e "não excluir sala com agendamento" continuam **só no
+navegador**: a regra não consegue pesquisar outras coleções para conferir isso.
 
 ---
 
@@ -415,8 +446,9 @@ partir do repositório e devem ser conferidos diretamente:
 - **Nunca** rode `npm run seed` ou `npm run seed:clean` sem autorização explícita. O seed usa o Admin
   SDK, **ignora as regras de segurança** e só aceita o projeto `controle-chaves-teste` por padrão
   (`scripts/seed.js`). Ele apaga somente os documentos que ele mesmo criou (IDs com prefixo `seed_`).
-- **Nunca** commite `.env`, `.env.*` (exceto `.env.example`), chave de service account, `*.pem` ou
-  `*.p12`. Todos já estão no `.gitignore` — mantenha assim.
+- **Nunca** commite `.env`, `.env.*` (exceto `.env.example`), `frontend/firestore.rules` (a cópia
+  com os UIDs; só o `.example` é versionado), chave de service account, `*.pem` ou `*.p12`. Todos
+  já estão no `.gitignore` — mantenha assim.
 - As chaves de configuração do Firebase Web (`apiKey`, `projectId`, `appId` etc.) **não são
   segredos**: vão dentro do bundle do navegador por definição. A segurança real vem das *Firestore
   Security Rules*. Não as trate como credencial nem as rotacione por engano.
@@ -426,18 +458,15 @@ partir do repositório e devem ser conferidos diretamente:
 
 ### Limitações conhecidas
 
-- **Não há controle de permissões.** Qualquer conta autenticada no projeto pode ler e alterar
-  chaves, pessoas, movimentações e salas. Não existe papel de administrador nem de usuário comum.
-- **As validações de regra de negócio são só do cliente.** Um usuário autenticado que ignore a
-  interface pode chamar a API do Firestore diretamente e, por exemplo, excluir uma chave emprestada.
-  Endurecer isso exige Security Rules que hoje não existem.
+- **Uma única conta compartilhada.** As regras liberam só as contas da lista de UIDs, mas todos os
+  computadores usam a mesma conta: quem tem a senha tem acesso total, e o sistema não registra qual
+  pessoa fez cada ação. Troque a senha periodicamente e sempre que alguém deixar a equipe.
+- **Parte das regras de negócio é só do cliente**: não excluir pessoa com chave emprestada e não
+  excluir sala com agendamento.
 - **`rooms` é lida publicamente**, incluindo as observações do campo "Responsável/Motivo", que
   normalmente traz o nome de uma pessoa. Não guarde dado sensível nessa coleção.
-- **A coleção `users` aceita escrita do próprio usuário**, mas não é usada pelo app. Se algum dia
-  virar fonte de permissão, isso passa a ser uma escalada trivial de privilégio.
 - **`/salas` faz escrita durante a leitura** (a limpeza de agendamentos expirados). Se as permissões
   de escrita mudarem, essa limpeza falha em silêncio, sem aviso ao usuário.
 - **Não há testes automatizados** — nem de aplicação, nem das regras de segurança.
-- **As regras de segurança não são versionadas nem implantadas automaticamente.**
-- `@dnd-kit/utilities` é importado diretamente pelo código, mas não está declarado em
-  `package.json`; resolve apenas como dependência transitiva de `@dnd-kit/core` / `@dnd-kit/sortable`.
+- **As regras de segurança são publicadas à mão** no Console, sem deploy automático. Confira no
+  Console se a versão publicada é a mesma de `frontend/firestore.rules`.

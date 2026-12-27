@@ -17,6 +17,9 @@ dist-ssr
 .env.*
 !.env.example
 
+# Regras do Firestore com os UIDs reais (só firestore.rules.example é versionado)
+firestore.rules
+
 # Service accounts / credenciais administrativas (nunca no frontend)
 service-account*.json
 serviceAccount*.json

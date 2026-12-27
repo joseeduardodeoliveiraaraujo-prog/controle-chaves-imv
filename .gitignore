@@ -7,6 +7,9 @@ AGENTS.md
 frontend/.env
 frontend/.env.*
 
+# Regras do Firestore com os UIDs reais (só firestore.rules.example é versionado)
+frontend/firestore.rules
+
 # Service accounts / credenciais administrativas
 service-account*.json
 frontend/service-account*.json
