@@ -2006,11 +2006,14 @@
   cursor: not-allowed;
 }
 
-.pagination button.pagination-item.active {
-  background-color: #2563eb;
-  border-color: #2563eb;
-  color: white;
-  font-weight: 600;
+.history-search-hint {
+  margin-top: 12px;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.error-retry {
+  margin-top: 12px;
 }
 
 /* ========================================

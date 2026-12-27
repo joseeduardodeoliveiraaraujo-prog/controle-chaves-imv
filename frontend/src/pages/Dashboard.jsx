@@ -16,6 +16,7 @@ export default function Dashboard() {
   const [keys, setKeys] = useState([]);
   const [activeMovements, setActiveMovements] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [showModal, setShowModal] = useState(false);
 
   useEffect(() => {
@@ -47,11 +48,19 @@ export default function Dashboard() {
 
       setKeys(keys);
       setActiveMovements(movements);
+      setError("");
     } catch {
-      // Silently handle errors for now
+      setError(
+        "Não foi possível carregar o painel. Os dados das chaves não estão disponíveis no momento."
+      );
     } finally {
       setLoading(false);
     }
+  }
+
+  function handleRetry() {
+    setLoading(true);
+    loadDashboard();
   }
 
   function handleWithdrawalSuccess() {
@@ -86,6 +95,13 @@ export default function Dashboard() {
           <div className="loading-inline">
             <div className="spinner"></div>
             <span>Carregando...</span>
+          </div>
+        ) : error ? (
+          <div className="error" role="alert">
+            <p>{error}</p>
+            <button type="button" className="btn-primary error-retry" onClick={handleRetry}>
+              Tentar novamente
+            </button>
           </div>
         ) : (
           <>

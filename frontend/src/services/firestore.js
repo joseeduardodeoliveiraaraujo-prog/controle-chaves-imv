@@ -16,7 +16,7 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { db } from "../config/firebase";
-import { removeExpiredScheduleDates } from "../utils/schedule";
+import { dateKey, removeExpiredScheduleDates } from "../utils/schedule";
 
 const keysCollection = collection(db, "keys");
 
@@ -122,8 +122,12 @@ const peopleCollection = collection(db, "people");
 const movementsCollection = collection(db, "movements");
 
 const MOVEMENTS_PAGE_SIZE = 80;
-const MAX_MOVEMENTS = 2000;
+const MAX_MOVEMENTS = 5000;
 const MAX_TRIM_PER_WITHDRAWAL = 200;
+
+// Janela da busca por texto quando nenhuma data é informada, para que uma
+// pesquisa não leia o histórico inteiro e consuma a cota diária do Firestore.
+export const SEARCH_DEFAULT_DAYS = 90;
 
 function startOfLocalDay(dateStr) {
   const [y, m, d] = dateStr.split("-").map(Number);
@@ -244,10 +248,15 @@ export async function withdrawKey(
       throw new Error("Esta chave não está disponível para retirada.");
     }
 
+    // O Firestore exige que todas as leituras da transação venham antes das escritas.
+    const candidateDocs = [];
     for (const candidateRef of candidates) {
-      const candidateDoc = await transaction.get(candidateRef);
+      candidateDocs.push(await transaction.get(candidateRef));
+    }
+
+    for (const candidateDoc of candidateDocs) {
       if (candidateDoc.exists() && candidateDoc.data().status === "returned") {
-        transaction.delete(candidateRef);
+        transaction.delete(candidateDoc.ref);
       }
     }
 
@@ -325,11 +334,18 @@ export async function getHistoryPage({
   };
 }
 
+function defaultSearchStart() {
+  const start = new Date();
+  start.setDate(start.getDate() - SEARCH_DEFAULT_DAYS);
+  return dateKey(start);
+}
+
 export async function getMovementsForSearch({ dateFrom = "", dateTo = "" } = {}) {
+  const from = dateFrom || dateTo ? dateFrom : defaultSearchStart();
   const q = query(
     movementsCollection,
     orderBy("borrowedAt", "desc"),
-    ...buildMovementDateConstraints(dateFrom, dateTo),
+    ...buildMovementDateConstraints(from, dateTo),
     limit(MAX_MOVEMENTS)
   );
   const snapshot = await getDocs(q);

@@ -1,6 +1,11 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import Header from "../components/Header";
-import { getHistoryPage, getMovementsForSearch, getPeople } from "../services/firestore";
+import {
+  SEARCH_DEFAULT_DAYS,
+  getHistoryPage,
+  getMovementsForSearch,
+  getPeople,
+} from "../services/firestore";
 import { formatPhone } from "../utils/format";
 
 const PAGE_SIZE = 80;
@@ -215,6 +220,12 @@ export default function History() {
                   </button>
                 )}
               </div>
+              {isSearch && !dateFrom && !dateTo && (
+                <p className="history-search-hint">
+                  Pesquisando os últimos {SEARCH_DEFAULT_DAYS} dias. Para buscar
+                  registros mais antigos, informe as datas.
+                </p>
+              )}
             </div>
 
             {!pageReady ? (
@@ -278,6 +289,7 @@ export default function History() {
             <div className="history-pagination-bar">
               <span className="pagination-info">
                 Exibindo {paginationStart}–{paginationEnd} de {totalCount} registro{totalCount === 1 ? "" : "s"}
+                {totalPages > 1 && ` · Página ${currentPage} de ${totalPages}`}
               </span>
               {totalPages > 1 && (
                 <nav className="pagination" aria-label="Paginação">
@@ -288,17 +300,6 @@ export default function History() {
                   >
                     Anterior
                   </button>
-                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      className={`pagination-item ${currentPage === n ? "active" : ""}`}
-                      aria-current={currentPage === n ? "page" : undefined}
-                      onClick={() => setCurrentPage(n)}
-                    >
-                      {n}
-                    </button>
-                  ))}
                   <button
                     type="button"
                     onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
