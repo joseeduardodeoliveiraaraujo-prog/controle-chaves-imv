@@ -3,24 +3,9 @@ import {
   dateKey,
   fullDate,
   isDateAllowedForSchedule,
+  MONTH_NAMES,
+  WEEKDAY_SHORT_NAMES,
 } from "../utils/schedule";
-
-const WEEKDAY_LABELS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-
-const MONTH_LABELS = [
-  "Janeiro",
-  "Fevereiro",
-  "Março",
-  "Abril",
-  "Maio",
-  "Junho",
-  "Julho",
-  "Agosto",
-  "Setembro",
-  "Outubro",
-  "Novembro",
-  "Dezembro",
-];
 
 function monthIndex(date) {
   return date.getFullYear() * 12 + date.getMonth();
@@ -87,7 +72,7 @@ export default function ScheduleCalendar({
           &#10094;
         </button>
         <span className="schedule-calendar-title">
-          {MONTH_LABELS[anchor.getMonth()]} {anchor.getFullYear()}
+          {MONTH_NAMES[anchor.getMonth()]} {anchor.getFullYear()}
         </span>
         <button
           type="button"
@@ -101,7 +86,7 @@ export default function ScheduleCalendar({
       </div>
 
       <div className="schedule-calendar-weekdays" aria-hidden="true">
-        {WEEKDAY_LABELS.map((label) => (
+        {WEEKDAY_SHORT_NAMES.map((label) => (
           <span key={label} className="schedule-calendar-weekday">
             {label}
           </span>

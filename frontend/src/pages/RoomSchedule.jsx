@@ -68,7 +68,11 @@ export default function RoomSchedule() {
     <div className="page-container">
       <Header showUser />
 
-      <main className="page-main schedule-page">
+      <main
+        className={`page-main schedule-page${
+          selectedRoomObj ? " schedule-page-wide" : ""
+        }`}
+      >
         <div className="page-title-row schedule-title-row">
           <div>
             <h2>Agendamento de Salas</h2>
@@ -88,41 +92,43 @@ export default function RoomSchedule() {
         ) : rooms.length === 0 ? (
           <p className="empty-message">Nenhuma sala cadastrada ainda.</p>
         ) : (
-          <>
-            <section className="schedule-card">
-              <div className="schedule-card-head">
-                <span className="schedule-step" aria-hidden="true">1</span>
-                <div className="schedule-card-titles">
-                  <h3 className="schedule-card-title">Selecionar sala</h3>
-                  <p className="schedule-card-sub">
-                    Escolha a sala que será agendada.
-                  </p>
+          <div
+            className={`schedule-layout${selectedRoomObj ? " has-room" : ""}`}
+          >
+            <div className="schedule-layout-main">
+              <section className="schedule-card">
+                <div className="schedule-card-head">
+                  <span className="schedule-step" aria-hidden="true">1</span>
+                  <div className="schedule-card-titles">
+                    <h3 className="schedule-card-title">Selecionar sala</h3>
+                    <p className="schedule-card-sub">
+                      Escolha a sala que será agendada.
+                    </p>
+                  </div>
                 </div>
-              </div>
 
-              <SearchableSelect
-                id="room"
-                hideLabel
-                placeholder="Pesquisar sala pelo nome ou local..."
-                emptyMessage="Nenhuma sala encontrada."
-                options={rooms}
-                value={selectedRoom}
-                onChange={handleRoomChange}
-                searchFields={["name", "location"]}
-                getIcon={() => (
-                  <img
-                    src={fechaduraPorta}
-                    alt=""
-                    className="room-select-icon"
-                  />
-                )}
-                getTitle={(room) => room.name}
-                getSubtitle={(room) => room.location}
-              />
-            </section>
+                <SearchableSelect
+                  id="room"
+                  hideLabel
+                  placeholder="Pesquisar sala pelo nome ou local..."
+                  emptyMessage="Nenhuma sala encontrada."
+                  options={rooms}
+                  value={selectedRoom}
+                  onChange={handleRoomChange}
+                  searchFields={["name", "location"]}
+                  getIcon={() => (
+                    <img
+                      src={fechaduraPorta}
+                      alt=""
+                      className="room-select-icon"
+                    />
+                  )}
+                  getTitle={(room) => room.name}
+                  getSubtitle={(room) => room.location}
+                />
+              </section>
 
-            {selectedRoomObj ? (
-              <>
+              {selectedRoomObj ? (
                 <section className="schedule-card">
                   <div className="schedule-card-head">
                     <span className="schedule-step" aria-hidden="true">2</span>
@@ -144,14 +150,26 @@ export default function RoomSchedule() {
                     onScheduleSaved={handleScheduleSaved}
                   />
                 </section>
+              ) : (
+                <div className="schedule-empty">
+                  <span className="schedule-empty-icon" aria-hidden="true">
+                    🗓️
+                  </span>
+                  <p>Selecione uma sala acima para fazer o agendamento.</p>
+                </div>
+              )}
+            </div>
 
+            {selectedRoomObj && (
+              <aside className="schedule-layout-side">
                 <section className="schedule-card">
                   <div className="schedule-card-head">
                     <span className="schedule-step" aria-hidden="true">3</span>
                     <div className="schedule-card-titles">
                       <h3 className="schedule-card-title">Visão da sala</h3>
                       <p className="schedule-card-sub">
-                        Programação da semana, apenas para consulta.
+                        Programação da sala. Use o × para liberar turnos
+                        agendados por engano.
                       </p>
                     </div>
                   </div>
@@ -159,18 +177,12 @@ export default function RoomSchedule() {
                   <RoomScheduleOverview
                     key={selectedRoomObj.id}
                     room={selectedRoomObj}
+                    onScheduleChange={handleScheduleSaved}
                   />
                 </section>
-              </>
-            ) : (
-              <div className="schedule-empty">
-                <span className="schedule-empty-icon" aria-hidden="true">
-                  🗓️
-                </span>
-                <p>Selecione uma sala acima para fazer o agendamento.</p>
-              </div>
+              </aside>
             )}
-          </>
+          </div>
         )}
       </main>
     </div>

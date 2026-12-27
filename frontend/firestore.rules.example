@@ -1,0 +1,208 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ------------------------------------------------------------------
+    // Quem pode operar o sistema
+    // ------------------------------------------------------------------
+    // Só as contas listadas aqui leem e gravam os dados. Estar logado não
+    // basta: qualquer pessoa consegue criar uma conta no Firebase Auth com a
+    // configuração pública do site, e antes disso essa conta teria acesso a
+    // tudo.
+    //
+    // ESTE ARQUIVO É O MODELO VERSIONADO, SEM OS UIDs REAIS. Para publicar:
+    //   1. copie-o para firestore.rules (que fica só no seu computador, fora do git);
+    //   2. troque os marcadores pelos UIDs (Authentication > Users > User UID);
+    //   3. cole o firestore.rules no Console (Firestore Database > Rules > Publish).
+    // Cada UID só existe no seu próprio projeto, então a mesma lista serve para
+    // teste e produção. Publicar com os marcadores bloqueia todo mundo.
+    function isOperator() {
+      return request.auth != null
+        && request.auth.uid in [
+          'UID_DA_CONTA_DE_PRODUCAO',  // produção: conta institucional
+          'UID_DA_CONTA_DE_TESTE_1',   // teste
+        ];
+    }
+
+    // ------------------------------------------------------------------
+    // Auxiliares de validação
+    // ------------------------------------------------------------------
+    // Os limites são folgados em relação aos formulários de propósito: a regra
+    // barra lixo e abuso, quem dá as mensagens de erro é o app.
+
+    // Campos que a gravação mudou em relação ao documento atual.
+    function changedFields() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    function isText(value, minSize, maxSize) {
+      return value is string && value.size() >= minSize && value.size() <= maxSize;
+    }
+
+    // Campo opcional: ausente, nulo ou texto até maxSize.
+    function isOptionalText(data, field, maxSize) {
+      return !(field in data) || data[field] == null || isText(data[field], 0, maxSize);
+    }
+
+    function isOrder(value) {
+      return value is int && value >= 0;
+    }
+
+    function keyPath(keyId) {
+      return /databases/$(database)/documents/keys/$(keyId);
+    }
+
+    // ------------------------------------------------------------------
+    // keys: chaves
+    // ------------------------------------------------------------------
+    function validKeyField(data, field) {
+      return (field == 'name' && isText(data.name, 1, 100))
+        || (field == 'location' && isText(data.location, 1, 100))
+        || (field == 'description' && isOptionalText(data, 'description', 200))
+        || (field == 'ordem' && isOrder(data.ordem));
+    }
+
+    match /keys/{keyId} {
+      allow read: if isOperator();
+
+      allow create: if isOperator()
+        && request.resource.data.keys().hasOnly(
+          ['name', 'location', 'description', 'status', 'ordem', 'createdAt'])
+        && validKeyField(request.resource.data, 'name')
+        && validKeyField(request.resource.data, 'location')
+        && validKeyField(request.resource.data, 'description')
+        && validKeyField(request.resource.data, 'ordem')
+        && request.resource.data.status == 'available'
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if isOperator() && (
+        // Cadastro e ordem: valida só o que mudou, para não travar
+        // documentos antigos que estejam fora do padrão em outro campo.
+        (changedFields().hasOnly(['name', 'location', 'description', 'ordem'])
+          && (!('name' in changedFields()) || validKeyField(request.resource.data, 'name'))
+          && (!('location' in changedFields()) || validKeyField(request.resource.data, 'location'))
+          && (!('description' in changedFields()) || validKeyField(request.resource.data, 'description'))
+          && (!('ordem' in changedFields()) || validKeyField(request.resource.data, 'ordem')))
+        // Retirada e devolução: só o status, e só para um valor conhecido.
+        || (changedFields().hasOnly(['status'])
+          && request.resource.data.status in ['available', 'borrowed'])
+      );
+
+      // Antes só o navegador impedia: agora o servidor também recusa
+      // excluir uma chave emprestada.
+      allow delete: if isOperator() && resource.data.status != 'borrowed';
+    }
+
+    // ------------------------------------------------------------------
+    // people: pessoas autorizadas
+    // ------------------------------------------------------------------
+    function validPersonField(data, field) {
+      return (field == 'name' && isText(data.name, 1, 120))
+        || (field == 'phone' && isText(data.phone, 0, 20))
+        || (field == 'email' && isOptionalText(data, 'email', 120))
+        || (field == 'sector' && isText(data.sector, 1, 120));
+    }
+
+    match /people/{personId} {
+      allow read: if isOperator();
+
+      allow create: if isOperator()
+        && request.resource.data.keys().hasOnly(
+          ['name', 'phone', 'email', 'sector', 'createdAt'])
+        && validPersonField(request.resource.data, 'name')
+        && validPersonField(request.resource.data, 'phone')
+        && validPersonField(request.resource.data, 'email')
+        && validPersonField(request.resource.data, 'sector')
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if isOperator()
+        && changedFields().hasOnly(['name', 'phone', 'email', 'sector'])
+        && (!('name' in changedFields()) || validPersonField(request.resource.data, 'name'))
+        && (!('phone' in changedFields()) || validPersonField(request.resource.data, 'phone'))
+        && (!('email' in changedFields()) || validPersonField(request.resource.data, 'email'))
+        && (!('sector' in changedFields()) || validPersonField(request.resource.data, 'sector'));
+
+      // "Não excluir quem está com chave" continua só no app: a regra não
+      // consegue pesquisar as movimentações ativas da pessoa.
+      allow delete: if isOperator();
+    }
+
+    // ------------------------------------------------------------------
+    // movements: retiradas e devoluções
+    // ------------------------------------------------------------------
+    match /movements/{movementId} {
+      allow read: if isOperator();
+
+      // Retirada: nasce ativa, com a data do servidor, e só junto com a chave
+      // passando de disponível para emprestada na mesma transação.
+      allow create: if isOperator()
+        && request.resource.data.keys().hasOnly([
+          'keyId', 'keyName', 'personId', 'personName', 'personPhone',
+          'personType', 'borrowedAt', 'expectedReturnAt', 'returnedAt', 'status'])
+        && isText(request.resource.data.keyId, 1, 200)
+        && isText(request.resource.data.keyName, 1, 200)
+        && isText(request.resource.data.personId, 1, 200)
+        && isText(request.resource.data.personName, 1, 200)
+        && isOptionalText(request.resource.data, 'personPhone', 20)
+        && request.resource.data.personType in ['registered', 'student']
+        && request.resource.data.status == 'active'
+        && request.resource.data.returnedAt == null
+        && request.resource.data.borrowedAt == request.time
+        && request.resource.data.expectedReturnAt is timestamp
+        && get(keyPath(request.resource.data.keyId)).data.status == 'available'
+        && getAfter(keyPath(request.resource.data.keyId)).data.status == 'borrowed';
+
+      // Devolução: só uma movimentação ativa, só status e data de devolução,
+      // e com a chave disponível ao final da mesma transação.
+      allow update: if isOperator()
+        && resource.data.status == 'active'
+        && changedFields().hasOnly(['status', 'returnedAt'])
+        && request.resource.data.status == 'returned'
+        && request.resource.data.returnedAt == request.time
+        && getAfter(keyPath(resource.data.keyId)).data.status == 'available';
+
+      // Só a limpeza automática do histórico apaga, e só o que já foi devolvido.
+      allow delete: if isOperator() && resource.data.status == 'returned';
+    }
+
+    // ------------------------------------------------------------------
+    // rooms: salas e agendamentos
+    // ------------------------------------------------------------------
+    // A leitura é pública de propósito (painel /salas). Por isso nada sensível
+    // deve ir para esta coleção, inclusive no Responsável/Motivo dos turnos.
+    function validRoomField(data, field) {
+      return (field == 'name' && isText(data.name, 1, 100))
+        || (field == 'location' && isText(data.location, 1, 100))
+        || (field == 'description' && isOptionalText(data, 'description', 200))
+        || (field == 'ordem' && isOrder(data.ordem))
+        || (field == 'schedule' && (data.schedule is map || data.schedule is list));
+    }
+
+    match /rooms/{roomId} {
+      allow read: if true;
+
+      allow create: if isOperator()
+        && request.resource.data.keys().hasOnly(
+          ['name', 'location', 'description', 'schedule', 'ordem', 'createdAt'])
+        && validRoomField(request.resource.data, 'name')
+        && validRoomField(request.resource.data, 'location')
+        && validRoomField(request.resource.data, 'description')
+        && validRoomField(request.resource.data, 'ordem')
+        && request.resource.data.schedule is map
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if isOperator()
+        && changedFields().hasOnly(['name', 'location', 'description', 'ordem', 'schedule'])
+        && (!('name' in changedFields()) || validRoomField(request.resource.data, 'name'))
+        && (!('location' in changedFields()) || validRoomField(request.resource.data, 'location'))
+        && (!('description' in changedFields()) || validRoomField(request.resource.data, 'description'))
+        && (!('ordem' in changedFields()) || validRoomField(request.resource.data, 'ordem'))
+        && (!('schedule' in changedFields()) || validRoomField(request.resource.data, 'schedule'));
+
+      allow delete: if isOperator();
+    }
+
+    // Qualquer outra coleção (inclusive a antiga "users", que o app não usa)
+    // fica fechada: o Firestore nega tudo que não tem regra.
+  }
+}

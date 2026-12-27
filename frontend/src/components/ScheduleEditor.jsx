@@ -1,6 +1,7 @@
 import { useState, useMemo } from "react";
 import {
   updateRoom,
+  updateRoomScheduleEntries,
   resetRoomSchedule,
 } from "../services/firestore";
 import {
@@ -12,10 +13,11 @@ import {
   getScheduleLimitDate,
   isDateAllowedForSchedule,
   businessDaysBetween,
-  applyScheduleRange,
-  applyScheduleOnDate,
+  SCHEDULE_SITUATIONS,
+  WEEKDAY_SHORT_NAMES,
 } from "../utils/schedule";
 import ScheduleCalendar from "./ScheduleCalendar";
+import ConfirmDialog from "./ConfirmDialog";
 
 const SITUATION_OPTIONS = [
   { value: "occupied", label: "Ocupado" },
@@ -48,6 +50,18 @@ const NOTES_LIMIT = 50;
 
 const MAX_LISTED_DATES = 5;
 
+const MAX_LISTED_CONFLICTS = 6;
+
+function slotDayLabel(key) {
+  const date = parseLocalDate(key);
+  return `${WEEKDAY_SHORT_NAMES[date.getDay()]}, ${fullDate(date).slice(0, 5)}`;
+}
+
+function entryLabel(entry) {
+  const label = SCHEDULE_SITUATIONS[entry.situation]?.label || entry.situation;
+  return entry.notes ? `${label} · ${entry.notes}` : label;
+}
+
 function formatDayList(days) {
   const list = days.map((d) => d.short);
   if (list.length === 1) return list[0];
@@ -61,12 +75,16 @@ export default function ScheduleEditor({
   onScheduleReset,
   onScheduleSaved,
 }) {
-  const [schedule, setSchedule] = useState(() => decodeSchedule(room.schedule));
+  // Sempre a agenda atual da sala (vinda da página), para que liberações feitas
+  // na visão da sala não sejam desfeitas pelo próximo "Aplicar".
+  const schedule = useMemo(() => decodeSchedule(room.schedule), [room.schedule]);
   const [form, setForm] = useState(EMPTY_SCHEDULE_FORM);
   const [fieldErrors, setFieldErrors] = useState({});
   const [appliedMessage, setAppliedMessage] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [overwrite, setOverwrite] = useState(null);
 
   const today = new Date();
   const scheduleLimit = getScheduleLimitDate(today);
@@ -209,44 +227,96 @@ export default function ScheduleEditor({
     setFieldErrors({});
 
     const period = PERIOD_OPTIONS.find((p) => p.value === form.period);
-    const payload = {
-      shifts: period.shifts,
-      situation: form.situation,
-      notes: form.notes.trim(),
+    const situation = form.situation;
+    const entry = {
+      situation,
+      notes: situation === "available" ? "" : form.notes.trim(),
     };
 
-    const isCalendarMode = form.mode === "calendar";
-    const next = isCalendarMode
-      ? selectedDates.reduce(
-          (acc, key) => applyScheduleOnDate(acc, parseLocalDate(key), payload),
-          schedule
-        )
-      : applyScheduleRange(schedule, {
-          start: startDate,
-          end: endDate,
-          ...payload,
-        });
+    const days =
+      form.mode === "calendar"
+        ? selectedDates
+        : businessDaysBetween(startDate, endDate).map((d) => d.dateKey);
+
+    const targets = days.flatMap((day) =>
+      period.shifts.map((shift) => ({ day, shift }))
+    );
+
+    // Turnos já agendados (ocupado/manutenção) que mudariam com este "Aplicar".
+    const conflicts = targets
+      .map((slot) => ({ ...slot, current: schedule[slot.day]?.[slot.shift] }))
+      .filter(
+        ({ current }) =>
+          current &&
+          current.situation &&
+          current.situation !== "available" &&
+          !(
+            current.situation === entry.situation &&
+            (current.notes || "") === entry.notes
+          )
+      );
+
+    const request = { targets, conflicts, entry, dayCount: days.length };
+
+    if (conflicts.length > 0) {
+      setOverwrite(request);
+      return;
+    }
+
+    await saveSlots(request, targets);
+  }
+
+  // Agendas antigas em formato de lista não têm caminho por data/turno:
+  // nesse caso a agenda inteira é regravada no formato atual.
+  async function saveSlots(request, slots) {
+    const { entry, conflicts, dayCount } = request;
+    const next = slots.reduce((acc, { day, shift }) => {
+      acc[day] = { ...(acc[day] || {}), [shift]: { ...entry } };
+      return acc;
+    }, { ...schedule });
 
     setSaving(true);
     try {
-      await updateRoom(room.id, { schedule: next });
-      setSchedule(next);
+      if (Array.isArray(room.schedule)) {
+        await updateRoom(room.id, { schedule: next });
+      } else {
+        await updateRoomScheduleEntries(
+          room.id,
+          slots.map(({ day, shift }) => ({ day, shift, entry: { ...entry } }))
+        );
+      }
       if (onScheduleSaved) onScheduleSaved(room.id, next);
 
-      if (isCalendarMode) {
+      const skipped = request.targets.length - slots.length;
+      if (form.mode === "calendar") {
         setForm((prev) => ({ ...prev, dates: [] }));
+      }
+      if (skipped > 0) {
         setAppliedMessage(
-          selectedDates.length === 1
-            ? "Agendamento aplicado a 1 data."
-            : `Agendamento aplicado a ${selectedDates.length} datas.`
+          `Agendamento aplicado a ${slots.length} ${
+            slots.length === 1 ? "turno livre" : "turnos livres"
+          }. ${skipped} ${
+            skipped === 1 ? "turno já agendado foi mantido" : "turnos já agendados foram mantidos"
+          }.`
         );
       } else {
-        const days = businessDaysBetween(startDate, endDate);
-        setAppliedMessage(
-          days.length === 1
-            ? "Agendamento aplicado a 1 dia útil."
-            : `Agendamento aplicado a ${days.length} dias úteis.`
-        );
+        const unit =
+          form.mode === "calendar"
+            ? dayCount === 1
+              ? "1 data"
+              : `${dayCount} datas`
+            : dayCount === 1
+              ? "1 dia útil"
+              : `${dayCount} dias úteis`;
+        const replaced =
+          conflicts.length > 0
+            ? ` ${conflicts.length} ${
+                conflicts.length === 1
+                  ? "agendamento anterior foi substituído"
+                  : "agendamentos anteriores foram substituídos"
+              }.`
+            : "";
+        setAppliedMessage(`Agendamento aplicado a ${unit}.${replaced}`);
       }
     } catch (err) {
       setError(err.message || "Erro ao salvar o agendamento.");
@@ -255,21 +325,48 @@ export default function ScheduleEditor({
     }
   }
 
-  async function handleResetSchedule() {
-    if (
-      !window.confirm(
-        "Todos os agendamentos desta sala serão apagados permanentemente. Esta ação não pode ser desfeita. Deseja continuar?"
-      )
-    ) {
-      return;
-    }
+  async function confirmOverwrite() {
+    const request = overwrite;
+    setOverwrite(null);
+    await saveSlots(request, request.targets);
+  }
 
+  async function applyOnlyFree() {
+    const request = overwrite;
+    setOverwrite(null);
+    const busy = new Set(
+      request.conflicts.map(({ day, shift }) => `${day}|${shift}`)
+    );
+    // Turnos já agendados com o mesmo conteúdo também ficam de fora.
+    const free = request.targets.filter(({ day, shift }) => {
+      if (busy.has(`${day}|${shift}`)) return false;
+      const current = schedule[day]?.[shift];
+      return !(current && current.situation && current.situation !== "available");
+    });
+    await saveSlots(request, free);
+  }
+
+  // Períodos (data + turno) marcados como ocupado ou manutenção.
+  const bookedPeriods = useMemo(
+    () =>
+      Object.values(schedule).reduce(
+        (total, shifts) =>
+          total +
+          Object.values(shifts || {}).filter(
+            (entry) => entry && entry.situation && entry.situation !== "available"
+          ).length,
+        0
+      ),
+    [schedule]
+  );
+
+  async function confirmResetSchedule() {
+    setShowResetConfirm(false);
     setSaving(true);
     setError("");
     setAppliedMessage("");
     try {
       await resetRoomSchedule(room.id);
-      setSchedule(decodeSchedule({}));
       setForm(EMPTY_SCHEDULE_FORM);
       setFieldErrors({});
       onScheduleReset(room.id);
@@ -463,7 +560,7 @@ export default function ScheduleEditor({
           <button
             type="button"
             className="btn-reset-schedule"
-            onClick={handleResetSchedule}
+            onClick={() => setShowResetConfirm(true)}
             disabled={saving}
           >
             Resetar agendamentos
@@ -483,6 +580,74 @@ export default function ScheduleEditor({
           </div>
         </div>
       </form>
+
+      {overwrite && (
+        <ConfirmDialog
+          tone="warning"
+          tag="Sobrescrever agendamento"
+          title={
+            overwrite.conflicts.length === 1
+              ? "Substituir 1 agendamento existente?"
+              : `Substituir ${overwrite.conflicts.length} agendamentos existentes?`
+          }
+          confirmLabel="Substituir e aplicar"
+          busyLabel="Aplicando..."
+          secondaryLabel={
+            overwrite.targets.length > overwrite.conflicts.length
+              ? "Agendar só nos horários livres"
+              : undefined
+          }
+          onSecondary={applyOnlyFree}
+          onConfirm={confirmOverwrite}
+          onCancel={() => setOverwrite(null)}
+        >
+          <p>
+            {overwrite.conflicts.length === 1
+              ? "Este turno já está agendado e será trocado por "
+              : "Estes turnos já estão agendados e serão trocados por "}
+            <strong>{entryLabel(overwrite.entry)}</strong>:
+          </p>
+          <ul className="confirm-conflicts">
+            {overwrite.conflicts.slice(0, MAX_LISTED_CONFLICTS).map((c) => (
+              <li key={`${c.day}|${c.shift}`}>
+                {slotDayLabel(c.day)} · {c.shift}:{" "}
+                <strong>{entryLabel(c.current)}</strong>
+              </li>
+            ))}
+          </ul>
+          {overwrite.conflicts.length > MAX_LISTED_CONFLICTS && (
+            <p>
+              E mais {overwrite.conflicts.length - MAX_LISTED_CONFLICTS}{" "}
+              {overwrite.conflicts.length - MAX_LISTED_CONFLICTS === 1
+                ? "turno"
+                : "turnos"}
+              .
+            </p>
+          )}
+        </ConfirmDialog>
+      )}
+
+      {showResetConfirm && (
+        <ConfirmDialog
+          tone="warning"
+          tag="Ação irreversível"
+          title={
+            bookedPeriods > 0
+              ? `Apagar ${bookedPeriods === 1 ? "o agendamento" : `os ${bookedPeriods} agendamentos`} de ${room.name}?`
+              : `Apagar todos os agendamentos de ${room.name}?`
+          }
+          confirmLabel="Apagar agendamentos"
+          busyLabel="Apagando..."
+          requireText={room.name}
+          onConfirm={confirmResetSchedule}
+          onCancel={() => setShowResetConfirm(false)}
+        >
+          <p>
+            A sala fica livre em todas as datas e os agendamentos não podem ser
+            recuperados.
+          </p>
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

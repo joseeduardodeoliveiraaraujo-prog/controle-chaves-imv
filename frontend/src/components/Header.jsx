@@ -1,6 +1,9 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
+import NovidadesDialog, { SparkIcon } from "./NovidadesDialog";
+import Logo from "./Logo";
+import { novidadesPendentes, marcarNovidadesVistas } from "../utils/novidades";
 
 const KEY_ENV_LINKS = [
   { to: "/dashboard", label: "Painel" },
@@ -22,6 +25,16 @@ export default function Header({ showUser = false }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+
+  // Abre sozinha na primeira visita deste computador depois de uma atualização.
+  const [newsPending, setNewsPending] = useState(() => novidadesPendentes());
+  const [newsOpen, setNewsOpen] = useState(() => novidadesPendentes());
+
+  const closeNews = useCallback(() => {
+    marcarNovidadesVistas();
+    setNewsPending(false);
+    setNewsOpen(false);
+  }, []);
 
   const isSalasEnv = pathname.startsWith("/salas");
   const currentTitle = isSalasEnv ? "Controle de Salas" : "Controle de Chaves";
@@ -60,6 +73,7 @@ export default function Header({ showUser = false }) {
     <header className="page-header">
       <div className="header-left">
         <div className="header-title-wrap" ref={titleWrapRef}>
+          <Logo size={28} className="header-logo" />
           <button
             type="button"
             className={`header-selector ${menuOpen ? "open" : ""}`}
@@ -120,9 +134,36 @@ export default function Header({ showUser = false }) {
 
       {(showUser || isSalasEnv) && (
         <div className="header-right">
+          {user && (
+            <button
+              type="button"
+              className="header-news-btn"
+              aria-label={
+                newsPending ? "Novidades (há uma atualização nova)" : "Novidades"
+              }
+              onClick={() => setNewsOpen(true)}
+            >
+              <SparkIcon />
+              Novidades
+              {newsPending && <span className="header-news-dot" aria-hidden="true" />}
+            </button>
+          )}
+          {user && (
+            <Link
+              to="/ajuda"
+              className={`header-help-link ${pathname === "/ajuda" ? "active" : ""}`}
+              aria-current={pathname === "/ajuda" ? "page" : undefined}
+            >
+              Ajuda
+            </Link>
+          )}
           <span className="header-email">{user?.email}</span>
           <button onClick={handleLogout}>Sair</button>
         </div>
+      )}
+
+      {user && newsOpen && (
+        <NovidadesDialog nova={newsPending} onClose={closeNews} />
       )}
     </header>
   );

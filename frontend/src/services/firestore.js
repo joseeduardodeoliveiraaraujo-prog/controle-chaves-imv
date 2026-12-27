@@ -14,9 +14,11 @@ import {
   getCountFromServer,
   runTransaction,
   writeBatch,
+  FieldPath,
+  deleteField,
 } from "firebase/firestore";
 import { db } from "../config/firebase";
-import { removeExpiredScheduleDates } from "../utils/schedule";
+import { dateKey, removeExpiredScheduleDates } from "../utils/schedule";
 
 const keysCollection = collection(db, "keys");
 
@@ -37,13 +39,6 @@ export async function getKeys() {
     ...d.data(),
   }));
   return keys.sort((a, b) => (a.ordem ?? Infinity) - (b.ordem ?? Infinity));
-}
-
-export async function swapKeyOrder(id1, ordem1, id2, ordem2) {
-  const batch = writeBatch(db);
-  batch.update(doc(db, "keys", id1), { ordem: ordem2 });
-  batch.update(doc(db, "keys", id2), { ordem: ordem1 });
-  await batch.commit();
 }
 
 export async function migrateKeysOrder() {
@@ -122,8 +117,12 @@ const peopleCollection = collection(db, "people");
 const movementsCollection = collection(db, "movements");
 
 const MOVEMENTS_PAGE_SIZE = 80;
-const MAX_MOVEMENTS = 2000;
+const MAX_MOVEMENTS = 5000;
 const MAX_TRIM_PER_WITHDRAWAL = 200;
+
+// Janela da busca por texto quando nenhuma data é informada, para que uma
+// pesquisa não leia o histórico inteiro e consuma a cota diária do Firestore.
+export const SEARCH_DEFAULT_DAYS = 90;
 
 function startOfLocalDay(dateStr) {
   const [y, m, d] = dateStr.split("-").map(Number);
@@ -244,10 +243,15 @@ export async function withdrawKey(
       throw new Error("Esta chave não está disponível para retirada.");
     }
 
+    // O Firestore exige que todas as leituras da transação venham antes das escritas.
+    const candidateDocs = [];
     for (const candidateRef of candidates) {
-      const candidateDoc = await transaction.get(candidateRef);
+      candidateDocs.push(await transaction.get(candidateRef));
+    }
+
+    for (const candidateDoc of candidateDocs) {
       if (candidateDoc.exists() && candidateDoc.data().status === "returned") {
-        transaction.delete(candidateRef);
+        transaction.delete(candidateDoc.ref);
       }
     }
 
@@ -275,7 +279,7 @@ export async function returnKey(movementId, keyId) {
     const movementDoc = await transaction.get(movementRef);
 
     if (!movementDoc.exists() || movementDoc.data().status !== "active") {
-      throw new Error("Esta movimentação já foi encerrada.");
+      throw new Error("A devolução desta chave já foi feita por outro usuário.");
     }
 
     const keyRef = doc(db, "keys", keyId);
@@ -325,11 +329,18 @@ export async function getHistoryPage({
   };
 }
 
+function defaultSearchStart() {
+  const start = new Date();
+  start.setDate(start.getDate() - SEARCH_DEFAULT_DAYS);
+  return dateKey(start);
+}
+
 export async function getMovementsForSearch({ dateFrom = "", dateTo = "" } = {}) {
+  const from = dateFrom || dateTo ? dateFrom : defaultSearchStart();
   const q = query(
     movementsCollection,
     orderBy("borrowedAt", "desc"),
-    ...buildMovementDateConstraints(dateFrom, dateTo),
+    ...buildMovementDateConstraints(from, dateTo),
     limit(MAX_MOVEMENTS)
   );
   const snapshot = await getDocs(q);
@@ -363,9 +374,15 @@ export async function getRooms() {
       const result = removeExpiredScheduleDates(room.schedule);
       if (!result.changed) return room;
       updated += 1;
-      batch.update(doc(db, "rooms", room.id), {
-        schedule: result.schedule,
-      });
+      // Apaga só as datas vencidas, campo a campo: regravar a agenda inteira
+      // desfaria um turno salvo por outra pessoa entre a leitura e esta escrita.
+      const expired = Object.keys(room.schedule).filter(
+        (day) => !(day in result.schedule)
+      );
+      batch.update(
+        doc(db, "rooms", room.id),
+        ...expired.flatMap((day) => [new FieldPath("schedule", day), deleteField()])
+      );
       return { ...room, schedule: result.schedule };
     });
     if (updated > 0) await batch.commit();
@@ -382,6 +399,19 @@ export async function getRooms() {
 export async function updateRoom(id, roomData) {
   const roomRef = doc(db, "rooms", id);
   await updateDoc(roomRef, roomData);
+}
+
+// Altera só os turnos informados (schedule.<data>.<turno>), numa única escrita,
+// sem regravar a agenda inteira: assim não sobrescreve alterações feitas ao
+// mesmo tempo em outros turnos. `entry: null` remove o turno (fica Livre).
+export async function updateRoomScheduleEntries(roomId, changes) {
+  if (!changes.length) return;
+  const roomRef = doc(db, "rooms", roomId);
+  const args = changes.flatMap(({ day, shift, entry }) => [
+    new FieldPath("schedule", day, shift),
+    entry ? entry : deleteField(),
+  ]);
+  await updateDoc(roomRef, ...args);
 }
 
 export async function resetRoomSchedule(roomId) {

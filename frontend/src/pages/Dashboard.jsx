@@ -5,6 +5,8 @@ import Modal from "../components/Modal";
 import Header from "../components/Header";
 import WithdrawalForm from "../components/WithdrawalForm";
 import KeyCabinet from "../components/KeyCabinet";
+import ConfirmDialog, { ErrorDialog } from "../components/ConfirmDialog";
+import { formatDateTime } from "../utils/format";
 
 export default function Dashboard() {
   const [stats, setStats] = useState({
@@ -16,7 +18,10 @@ export default function Dashboard() {
   const [keys, setKeys] = useState([]);
   const [activeMovements, setActiveMovements] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [showModal, setShowModal] = useState(false);
+  const [returnTarget, setReturnTarget] = useState(null);
+  const [returnError, setReturnError] = useState(null);
 
   useEffect(() => {
     loadDashboard();
@@ -47,11 +52,19 @@ export default function Dashboard() {
 
       setKeys(keys);
       setActiveMovements(movements);
+      setError("");
     } catch {
-      // Silently handle errors for now
+      setError(
+        "Não foi possível carregar o painel. Os dados das chaves não estão disponíveis no momento."
+      );
     } finally {
       setLoading(false);
     }
+  }
+
+  function handleRetry() {
+    setLoading(true);
+    loadDashboard();
   }
 
   function handleWithdrawalSuccess() {
@@ -59,15 +72,19 @@ export default function Dashboard() {
     loadDashboard();
   }
 
-  async function handleReturn(movementId, keyId) {
-    if (!confirm("Confirmar devolução desta chave?")) return;
-
+  async function submitReturn(movement) {
     try {
-      await returnKey(movementId, keyId);
-      await loadDashboard();
+      await returnKey(movement.id, movement.keyId);
+      setReturnTarget(null);
+      setReturnError(null);
     } catch (err) {
-      alert(err.message || "Erro ao devolver chave.");
+      setReturnTarget(null);
+      setReturnError({
+        movement,
+        detail: err.message || "Erro ao devolver chave.",
+      });
     }
+    await loadDashboard();
   }
 
   return (
@@ -86,6 +103,13 @@ export default function Dashboard() {
           <div className="loading-inline">
             <div className="spinner"></div>
             <span>Carregando...</span>
+          </div>
+        ) : error ? (
+          <div className="error" role="alert">
+            <p>{error}</p>
+            <button type="button" className="btn-primary error-retry" onClick={handleRetry}>
+              Tentar novamente
+            </button>
           </div>
         ) : (
           <>
@@ -146,7 +170,7 @@ export default function Dashboard() {
                         <div className="key-actions">
                           <button
                             className="btn-return"
-                            onClick={() => handleReturn(m.id, m.keyId)}
+                            onClick={() => setReturnTarget(m)}
                           >
                             Devolver
                           </button>
@@ -183,6 +207,35 @@ export default function Dashboard() {
             onCancel={() => setShowModal(false)}
           />
         </Modal>
+      )}
+
+      {returnTarget && (
+        <ConfirmDialog
+          tone="success"
+          tag="Devolução"
+          title={`Devolver a chave ${returnTarget.keyName}?`}
+          confirmLabel="Confirmar devolução"
+          busyLabel="Devolvendo..."
+          onConfirm={() => submitReturn(returnTarget)}
+          onCancel={() => setReturnTarget(null)}
+        >
+          <p>
+            Está com <strong>{returnTarget.personName}</strong>
+            {returnTarget.borrowedAt &&
+              ` desde ${formatDateTime(returnTarget.borrowedAt.toDate())}`}
+            . Ela volta a ficar disponível no claviculário.
+          </p>
+        </ConfirmDialog>
+      )}
+
+      {returnError && (
+        <ErrorDialog
+          title={`Não foi possível devolver a chave ${returnError.movement.keyName}`}
+          message="Nada foi alterado. Verifique a conexão com a internet e tente de novo."
+          detail={returnError.detail}
+          onRetry={() => submitReturn(returnError.movement)}
+          onClose={() => setReturnError(null)}
+        />
       )}
     </div>
   );

@@ -7,6 +7,17 @@
  *   npm run seed -- --movements=500    # sobrescreve a quantidade de movimentações
  *   npm run seed:clean                 # apaga somente os dados gerados pela seed
  *
+ * Segurança:
+ *   O script só roda em projetos Firebase explicitamente autorizados. Por
+ *   padrão apenas "controle-chaves-teste" é permitido. Para usar outro
+ *   projeto (ex.: outro ambiente de teste) informe
+ *   --allow-project=<project-id>. O projeto de teste padrão continua
+ *   bloqueado como destino de produção.
+ *
+ *   O projeto de destino é resolvido por: --project > project_id do service
+ *   account > VITE_FIREBASE_PROJECT_ID do ambiente > .env / .env.development.
+ *   A configuração de produção (.env.production) nunca é lida aqui.
+ *
  * Credenciais (Firebase Admin SDK):
  *   - Definir a variável GOOGLE_APPLICATION_CREDENTIALS apontando para o
  *     arquivo de service account, OU
@@ -41,6 +52,9 @@ const BATCH_SIZE = 450;
 const PEOPLE_ID_PREFIX = "seed_person_";
 const MOVEMENT_ID_PREFIX = "seed_movement_";
 
+const TEST_PROJECT_ID = "controle-chaves-teste";
+const DEFAULT_ALLOWED_PROJECTS = [TEST_PROJECT_ID];
+
 const SECTORS = [
   "Direção",
   "Coordenação",
@@ -67,6 +81,7 @@ function parseArgs() {
     movements: MOVEMENTS_COUNT,
     credentials: null,
     projectId: null,
+    allowProjects: [],
     help: args.includes("--help") || args.includes("-h"),
   };
 
@@ -77,6 +92,7 @@ function parseArgs() {
     if (flag === "--movements") opts.movements = Number(value);
     if (flag === "--credentials") opts.credentials = value;
     if (flag === "--project") opts.projectId = value;
+    if (flag === "--allow-project") opts.allowProjects.push(value);
   }
 
   if (Number.isNaN(opts.people) || opts.people < 1) opts.people = PEOPLE_COUNT;
@@ -101,6 +117,11 @@ Credenciais:
   --credentials=<path>
   ou ADC já configurado.
 
+Projeto de destino:
+  --project=<project-id>          sobrepõe o projeto resolvido
+  --allow-project=<project-id>    autoriza explicitamente outro projeto
+  (padrão autorizado: ${TEST_PROJECT_ID})
+
 Observação: as movimentações "active" da seed aparecem como chaves
 emprestadas no Painel, porém os documentos das chaves não são alterados.
 Para remover tudo: "npm run seed:clean".
@@ -112,18 +133,23 @@ Para remover tudo: "npm run seed:clean".
 // ============================================================
 
 function loadEnvVar(name) {
-  const envPath = join(process.cwd(), ".env");
-  if (!existsSync(envPath)) return null;
-  const lines = readFileSync(envPath, "utf8").split("\n");
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#")) continue;
-    const eq = trimmed.indexOf("=");
-    if (eq === -1) continue;
-    const key = trimmed.slice(0, eq).trim();
-    if (key === name) return trimmed.slice(eq + 1).trim();
+  let value = null;
+
+  for (const file of [".env", ".env.development"]) {
+    const envPath = join(process.cwd(), file);
+    if (!existsSync(envPath)) continue;
+    const lines = readFileSync(envPath, "utf8").split("\n");
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      const eq = trimmed.indexOf("=");
+      if (eq === -1) continue;
+      const key = trimmed.slice(0, eq).trim();
+      if (key === name) value = trimmed.slice(eq + 1).trim();
+    }
   }
-  return null;
+
+  return value;
 }
 
 function initAdmin(opts) {
@@ -148,10 +174,36 @@ function initAdmin(opts) {
     process.env.VITE_FIREBASE_PROJECT_ID ||
     loadEnvVar("VITE_FIREBASE_PROJECT_ID");
 
+  assertAllowedProject(projectId, opts.allowProjects);
+
   const initOptions = { credential };
   if (projectId) initOptions.projectId = projectId;
 
   initializeApp(initOptions);
+}
+
+function assertAllowedProject(projectId, allowProjects) {
+  const allowed = [...DEFAULT_ALLOWED_PROJECTS, ...allowProjects];
+
+  if (!projectId) {
+    throw new Error(
+      "Não foi possível determinar o projeto Firebase de destino. " +
+        "Informe --project=<project-id>, defina VITE_FIREBASE_PROJECT_ID " +
+        "ou use um service account com project_id."
+    );
+  }
+
+  if (!allowed.includes(projectId)) {
+    throw new Error(
+      `Projeto Firebase "${projectId}" não autorizado para a seed.\n` +
+        `A seed é bloqueada fora dos ambientes de teste para não alterar ` +
+        `dados reais. Autorizados por padrão: ${allowed.join(", ")}.\n` +
+        `Se "${projectId}" for um ambiente de teste, rode com ` +
+        `--allow-project=${projectId}.`
+    );
+  }
+
+  console.log(`Seed: projeto Firebase de destino "${projectId}".`);
 }
 
 // ============================================================
@@ -406,13 +458,19 @@ async function clean(db) {
   console.log(`Limpeza concluída. Documentos de seed removidos: ${removed}`);
 }
 
-try {
-  initAdmin(parseArgs());
-  main().catch((err) => {
-    console.error("Erro na seed:", err);
+const bootOpts = parseArgs();
+
+if (bootOpts.help) {
+  printHelp();
+} else {
+  try {
+    initAdmin(bootOpts);
+    main().catch((err) => {
+      console.error("Erro na seed:", err);
+      process.exitCode = 1;
+    });
+  } catch (err) {
+    console.error("Erro ao inicializar o Firebase:", err.message);
     process.exitCode = 1;
-  });
-} catch (err) {
-  console.error("Erro ao inicializar o Firebase:", err);
-  process.exitCode = 1;
+  }
 }

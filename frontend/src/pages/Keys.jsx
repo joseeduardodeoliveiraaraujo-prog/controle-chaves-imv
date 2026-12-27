@@ -14,6 +14,7 @@ import {
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import ConfirmDialog from "../components/ConfirmDialog";
 import {
   addKey,
   getKeys,
@@ -91,6 +92,7 @@ export default function Keys() {
   const [isOrganizing, setIsOrganizing] = useState(false);
   const [originalKeysSnapshot, setOriginalKeysSnapshot] = useState([]);
   const [searchTerm, setSearchTerm] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState(null);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -190,13 +192,28 @@ export default function Keys() {
     setFieldErrors({});
   }
 
-  async function handleDelete(id) {
-    if (!confirm("Tem certeza que deseja excluir esta chave?")) return;
+  function handleDelete(id) {
+    const key = keys.find((k) => k.id === id);
+    if (!key) return;
 
+    if (key.status === "borrowed") {
+      setError(
+        "Não é possível excluir esta chave enquanto ela estiver emprestada. Registre a devolução da chave antes de excluí-la."
+      );
+      return;
+    }
+
+    setDeleteTarget(key);
+  }
+
+  async function confirmDelete() {
+    const key = deleteTarget;
     try {
-      await deleteKey(id);
+      await deleteKey(key.id);
+      setDeleteTarget(null);
       await loadKeys();
     } catch (err) {
+      setDeleteTarget(null);
       setError(err.message || "Erro ao excluir chave.");
     }
   }
@@ -420,6 +437,24 @@ export default function Keys() {
           </section>
         </div>
       </main>
+
+      {deleteTarget && (
+        <ConfirmDialog
+          tone="danger"
+          tag="Exclusão"
+          title={`Excluir a chave ${deleteTarget.name}?`}
+          confirmLabel="Excluir chave"
+          busyLabel="Excluindo..."
+          onConfirm={confirmDelete}
+          onCancel={() => setDeleteTarget(null)}
+        >
+          <p>
+            Ela sai do claviculário
+            {deleteTarget.location && ` (${deleteTarget.location})`}.{" "}
+            <strong className="confirm-irreversible">Não dá para desfazer.</strong>
+          </p>
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

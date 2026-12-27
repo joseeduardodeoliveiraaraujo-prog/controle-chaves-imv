@@ -17,6 +17,17 @@ dist-ssr
 .env.*
 !.env.example
 
+# Regras do Firestore com os UIDs reais (só firestore.rules.example é versionado)
+firestore.rules
+
+# Service accounts / credenciais administrativas (nunca no frontend)
+service-account*.json
+serviceAccount*.json
+*serviceAccount*.json
+*firebase-adminsdk*.json
+*.pem
+*.p12
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
