@@ -14,6 +14,8 @@ import {
   getCountFromServer,
   runTransaction,
   writeBatch,
+  FieldPath,
+  deleteField,
 } from "firebase/firestore";
 import { db } from "../config/firebase";
 import { dateKey, removeExpiredScheduleDates } from "../utils/schedule";
@@ -398,6 +400,19 @@ export async function getRooms() {
 export async function updateRoom(id, roomData) {
   const roomRef = doc(db, "rooms", id);
   await updateDoc(roomRef, roomData);
+}
+
+// Altera só os turnos informados (schedule.<data>.<turno>), numa única escrita,
+// sem regravar a agenda inteira: assim não sobrescreve alterações feitas ao
+// mesmo tempo em outros turnos. `entry: null` remove o turno (fica Livre).
+export async function updateRoomScheduleEntries(roomId, changes) {
+  if (!changes.length) return;
+  const roomRef = doc(db, "rooms", roomId);
+  const args = changes.flatMap(({ day, shift, entry }) => [
+    new FieldPath("schedule", day, shift),
+    entry ? entry : deleteField(),
+  ]);
+  await updateDoc(roomRef, ...args);
 }
 
 export async function resetRoomSchedule(roomId) {

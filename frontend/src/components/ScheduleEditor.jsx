@@ -62,7 +62,9 @@ export default function ScheduleEditor({
   onScheduleReset,
   onScheduleSaved,
 }) {
-  const [schedule, setSchedule] = useState(() => decodeSchedule(room.schedule));
+  // Sempre a agenda atual da sala (vinda da página), para que liberações feitas
+  // na visão da sala não sejam desfeitas pelo próximo "Aplicar".
+  const schedule = useMemo(() => decodeSchedule(room.schedule), [room.schedule]);
   const [form, setForm] = useState(EMPTY_SCHEDULE_FORM);
   const [fieldErrors, setFieldErrors] = useState({});
   const [appliedMessage, setAppliedMessage] = useState("");
@@ -232,7 +234,6 @@ export default function ScheduleEditor({
     setSaving(true);
     try {
       await updateRoom(room.id, { schedule: next });
-      setSchedule(next);
       if (onScheduleSaved) onScheduleSaved(room.id, next);
 
       if (isCalendarMode) {
@@ -278,7 +279,6 @@ export default function ScheduleEditor({
     setAppliedMessage("");
     try {
       await resetRoomSchedule(room.id);
-      setSchedule(decodeSchedule({}));
       setForm(EMPTY_SCHEDULE_FORM);
       setFieldErrors({});
       onScheduleReset(room.id);
