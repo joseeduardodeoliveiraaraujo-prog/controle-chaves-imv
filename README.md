@@ -7,6 +7,7 @@ aplicativo React com dois módulos, separados apenas pela rota:
 |---|---|---|
 | **Controle de Chaves** | `/dashboard`, `/chaves`, `/pessoas`, `/historico` | Autenticado |
 | **Controle de Salas** | `/salas` (público), `/salas/admin`, `/salas/agendamento` | Misto |
+| **Guia de uso** | `/ajuda` | Autenticado |
 
 Os dois módulos compartilham o mesmo código, o mesmo projeto Firebase e o mesmo banco Firestore.
 
@@ -43,6 +44,11 @@ deve devolvê-la** — além de **quem está usando cada sala de aula** e em qua
   permite **resetar** os agendamentos de uma sala e mostra a visão da semana.
 - **Limpeza automática de agendamentos expirados** ao abrir a listagem de salas.
 - **Máscara de telefone** brasileira e validação de formulário por campo.
+- **Novidades** (botão no cabeçalho): janela com as mudanças da versão, que abre sozinha uma vez
+  por computador após cada atualização. O conteúdo fica em `src/data/novidades.js`, e o "já vi" fica
+  no `localStorage` do navegador, não na conta.
+- **Guia de uso** (`/ajuda`): passo a passo das tarefas para quem opera o sistema, com opção de
+  imprimir.
 
 ### O que **não** existe (limitação conhecida, ver seção 13)
 
@@ -245,7 +251,7 @@ Se o `.env.development` apontar para outro projeto, informe o ID em
 | `npm run preview` | Serve localmente o conteúdo já compilado em `dist/`. |
 
 Não há framework de testes: não existe comando de teste. A validação é manual, percorrendo as
-rotas: `/login`, `/dashboard`, `/chaves`, `/pessoas`, `/historico`, `/salas`, `/salas/admin` e
+rotas: `/login`, `/dashboard`, `/chaves`, `/pessoas`, `/historico`, `/ajuda`, `/salas`, `/salas/admin` e
 `/salas/agendamento` — sempre contra o **projeto de teste**.
 
 `npm run build` falha de propósito se o `.env.production` apontar para o projeto de teste ou se

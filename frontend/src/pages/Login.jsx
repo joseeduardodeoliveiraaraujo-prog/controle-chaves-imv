@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import chaveImg from "../assets/chave5.jpeg";
+import Logo from "../components/Logo";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -42,6 +43,7 @@ export default function Login() {
       <div className="login-panel">
         <form className="login-form" onSubmit={handleSubmit}>
           <div className="login-form-header">
+            <Logo size={48} className="login-logo" title="Controle de Chaves" />
             <h1>Entrar</h1>
             <p>Acesse sua conta para continuar</p>
           </div>

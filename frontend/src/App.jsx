@@ -9,6 +9,7 @@ import History from "./pages/History";
 import Rooms from "./pages/Rooms";
 import RoomsAdmin from "./pages/RoomsAdmin";
 import RoomSchedule from "./pages/RoomSchedule";
+import Ajuda from "./pages/Ajuda";
 import "./App.css";
 
 function App() {
@@ -63,6 +64,14 @@ function App() {
             element={
               <PrivateRoute>
                 <History />
+              </PrivateRoute>
+            }
+          />
+          <Route
+            path="/ajuda"
+            element={
+              <PrivateRoute>
+                <Ajuda />
               </PrivateRoute>
             }
           />
